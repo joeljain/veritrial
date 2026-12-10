@@ -21,3 +21,6 @@ Rules
   unstated TNM) makes the label a 1.
 - A title that names no biomarker does not exclude the patient. It means the
   trial does not restrict by receptor status.
+- "N prior lines" in a metastatic patient means N lines of treatment for the
+  advanced disease. A trial restricted to first-line (no prior therapy for
+  advanced disease) is a 0 for a patient with one or more prior lines.
