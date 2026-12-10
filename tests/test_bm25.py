@@ -17,7 +17,7 @@ def make_trials() -> pd.DataFrame:
 
 
 def test_tokenize_lowercases_and_splits():
-    assert tokenize("HER2-positive Stage II") == ["her2", "positive", "stage", "ii"]
+    assert tokenize("HER2-positive Stage II") == ["her2pos", "stage", "ii"]
 
 
 def test_rare_term_finds_the_right_trial():

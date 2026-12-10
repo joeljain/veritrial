@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import re
-
 import pandas as pd
 from rank_bm25 import BM25Okapi
 
-TOKEN = re.compile(r"[a-z0-9]+")
+from src.retrieval.text import tokenize
+
 TRIALS_FILE = "data/processed/trials.parquet"
-
-
-def tokenize(text: str) -> list[str]:
-    """Lowercase text and split it into alphanumeric tokens."""
-    return TOKEN.findall(text.lower())
 
 
 def build_documents(trials: pd.DataFrame) -> list[str]:
