@@ -10,6 +10,7 @@ import pandas as pd
 SHEET_FILE = Path("eval/label_sheet.csv")
 TRIALS_FILE = Path("data/processed/trials.parquet")
 VALID = {"0", "1", "2"}
+POSITIVE = {"1", "2"}
 PROMPT = "Label 0/1/2 | f=full text | n=note | s=skip | q=quit > "
 
 
@@ -23,6 +24,13 @@ def progress(sheet: pd.DataFrame) -> pd.DataFrame:
     return flagged.groupby("case_id").agg(
         labeled=("labeled", "sum"), total=("labeled", "size")
     )
+
+
+def can_accept(answer: str, read_full: bool) -> bool:
+    """A 1 or 2 is only accepted after the full criteria were opened."""
+    if answer not in VALID:
+        return False
+    return read_full or answer not in POSITIVE
 
 
 def label_case(case_id: str) -> None:
@@ -42,13 +50,18 @@ def label_case(case_id: str) -> None:
         print(f"TRIAL: {row['title']}")
         print(f"Age: {min_age} to {max_age} | Sex: {row['sex']}\n")
         print(row["criteria_preview"], "...\n")
+        read_full = False
         while True:
             answer = input(PROMPT).strip().lower()
             if answer in VALID:
+                if not can_accept(answer, read_full):
+                    print("Press f and read the full criteria before labeling 1 or 2.")
+                    continue
                 sheet.loc[idx, "label"] = answer
                 sheet.to_csv(SHEET_FILE, index=False)  # autosave
                 break
             if answer == "f":
+                read_full = True
                 print(trials.loc[row["nct_id"], "criteria_text"])
             elif answer == "n":
                 sheet.loc[idx, "notes"] = input("Note: ").strip()
