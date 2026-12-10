@@ -18,7 +18,7 @@ API_URL = "https://clinicaltrials.gov/api/v2/studies"
 CONDITION = "breast cancer"
 STATUSES = "RECRUITING|NOT_YET_RECRUITING|ENROLLING_BY_INVITATION"
 PAGE_SIZE = 100
-MAX_TRIALS = 3000
+MAX_TRIALS = 4200
 OUT_FILE = Path("data/raw/breast_cancer_trials.jsonl")
 
 FetchPage = Callable[[str | None], dict]
