@@ -22,6 +22,23 @@ def _clean(value: object) -> str:
     return "" if pd.isna(value) else " ".join(str(value).split())
 
 
+def make_row(case: dict, trial: pd.Series, nct_id: str) -> dict:
+    """One label-sheet row for a (case, trial) pair."""
+    return {
+        "case_id": case["id"],
+        "nct_id": nct_id,
+        "label": "",
+        "notes": "",
+        "patient": case["query"],
+        "title": _clean(trial["title"]),
+        "status": trial["status"],
+        "min_age_years": trial["min_age_years"],
+        "max_age_years": trial["max_age_years"],
+        "sex": trial["sex"],
+        "criteria_preview": _clean(trial["criteria_text"])[:PREVIEW_CHARS],
+    }
+
+
 def build_sheet(cases: list[dict], trials: pd.DataFrame, k: int) -> pd.DataFrame:
     searcher = BM25Searcher(trials)
     details = trials.drop_duplicates("nct_id").set_index("nct_id")
@@ -30,23 +47,7 @@ def build_sheet(cases: list[dict], trials: pd.DataFrame, k: int) -> pd.DataFrame
     for case in cases:
         candidates = list(searcher.search(case["query"], k=k)["nct_id"])
         shuffler.shuffle(candidates)  # hide the BM25 rank to avoid anchoring
-        for nct_id in candidates:
-            trial = details.loc[nct_id]
-            rows.append(
-                {
-                    "case_id": case["id"],
-                    "nct_id": nct_id,
-                    "label": "",
-                    "notes": "",
-                    "patient": case["query"],
-                    "title": _clean(trial["title"]),
-                    "status": trial["status"],
-                    "min_age_years": trial["min_age_years"],
-                    "max_age_years": trial["max_age_years"],
-                    "sex": trial["sex"],
-                    "criteria_preview": _clean(trial["criteria_text"])[:PREVIEW_CHARS],
-                }
-            )
+        rows.extend(make_row(case, details.loc[n], n) for n in candidates)
     return pd.DataFrame(rows)
 
 
