@@ -1,0 +1,22 @@
+[
+  {"id": "c01", "tests": "early HER2+ neoadjuvant",
+   "query": "52-year-old woman, stage II HER2-positive, ER-negative breast cancer, no prior treatment, planning neoadjuvant therapy, ECOG 0"},
+  {"id": "c02", "tests": "metastatic triple negative",
+   "query": "44-year-old woman with metastatic triple-negative breast cancer, PD-L1 negative, one prior line of chemotherapy with a taxane, ECOG 1"},
+  {"id": "c03", "tests": "ER+ HER2- after CDK4/6",
+   "query": "61-year-old woman with ER-positive, HER2-negative metastatic breast cancer that progressed on a CDK4/6 inhibitor plus letrozole, ECOG 1"},
+  {"id": "c04", "tests": "heart disease exclusion",
+   "query": "58-year-old woman, stage III HER2-positive breast cancer, history of heart failure with ejection fraction 40 percent, ECOG 1"},
+  {"id": "c05", "tests": "BRCA carrier with residual disease",
+   "query": "38-year-old woman, BRCA1 mutation carrier, stage II triple-negative breast cancer, residual disease after neoadjuvant chemotherapy, ECOG 0"},
+  {"id": "c06", "tests": "elderly early ER+",
+   "query": "78-year-old woman, stage I ER-positive, HER2-negative breast cancer after lumpectomy, controlled hypertension, considering adjuvant therapy"},
+  {"id": "c07", "tests": "male breast cancer",
+   "query": "66-year-old man with stage II ER-positive, HER2-negative breast cancer after surgery"},
+  {"id": "c08", "tests": "HER2+ with brain metastases",
+   "query": "49-year-old woman with HER2-positive metastatic breast cancer with brain metastases, previously treated with trastuzumab and pertuzumab, ECOG 1"},
+  {"id": "c09", "tests": "DCIS",
+   "query": "47-year-old woman with low-grade ductal carcinoma in situ (DCIS) of the breast, awaiting a treatment decision"},
+  {"id": "c10", "tests": "premenopausal early ER+",
+   "query": "41-year-old premenopausal woman, stage II ER-positive, HER2-negative breast cancer, no prior treatment, candidate for ovarian suppression with endocrine therapy"}
+]
