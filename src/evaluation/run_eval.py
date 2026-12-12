@@ -1,20 +1,26 @@
-"""Score BM25 query variants against the labeled gold set."""
+"""Score retrievers against the labeled gold set."""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
 
 from src.evaluation.metrics import ndcg_at_k, recall_at_k, reciprocal_rank
 from src.retrieval.bm25_search import BM25Searcher
+from src.retrieval.fusion import reciprocal_rank_fusion
 
 CASES_FILE = Path("eval/cases.json")
 SHEET_FILE = Path("eval/label_sheet.csv")
 TRIALS_FILE = Path("data/processed/trials.parquet")
+INDEX_FILE = Path("data/processed/trial_embeddings.npy")
 VALID = {"0", "1", "2"}
 K = 10
+DEPTH = 100
+
+Ranker = Callable[[str], list[str]]
 
 
 def load_grades(sheet: pd.DataFrame) -> dict[str, dict[str, int]]:
@@ -37,12 +43,38 @@ def score_ranking(ranked: list[str], grades: dict[str, int], k: int = K) -> dict
     }
 
 
+def build_rankers(trials: pd.DataFrame) -> dict[str, Ranker]:
+    """Return a ranking function per retriever (dense ones need the index file)."""
+    bm25 = BM25Searcher(trials)
+
+    def bm25_rank(query: str) -> list[str]:
+        return list(bm25.search(query, k=DEPTH)["nct_id"])
+
+    rankers: dict[str, Ranker] = {"bm25": bm25_rank}
+    if INDEX_FILE.exists():
+        from src.retrieval.dense import DenseSearcher, load_embeddings, make_encoder
+
+        embeddings = load_embeddings(INDEX_FILE, len(trials))
+        dense = DenseSearcher(trials, embeddings, make_encoder())
+
+        def dense_rank(query: str) -> list[str]:
+            return list(dense.search(query, k=DEPTH)["nct_id"])
+
+        def hybrid_rank(query: str) -> list[str]:
+            return reciprocal_rank_fusion([bm25_rank(query), dense_rank(query)])[:DEPTH]
+
+        rankers["dense"] = dense_rank
+        rankers["hybrid"] = hybrid_rank
+    return rankers
+
+
 def main() -> None:
     cases = json.loads(CASES_FILE.read_text())
     sheet = pd.read_csv(SHEET_FILE, dtype=str, keep_default_na=False)
     grades = load_grades(sheet)
     complete = {c for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()}
-    searcher = BM25Searcher(pd.read_parquet(TRIALS_FILE))
+    trials = pd.read_parquet(TRIALS_FILE).reset_index(drop=True)
+    rankers = build_rankers(trials)
 
     rows, skipped = [], 0
     for case in cases:
@@ -51,13 +83,14 @@ def main() -> None:
         if case["id"] not in complete or n_relevant == 0:
             skipped += 1
             continue
-        variants = {"long": case["query"]}
+        queries = {"long": case["query"]}
         if "short_query" in case:
-            variants["short"] = case["short_query"]
-        for name, query in variants.items():
-            ranked = list(searcher.search(query, k=100)["nct_id"])
-            row = {"case": case["id"], "query": name, "relevant": n_relevant}
-            rows.append({**row, **score_ranking(ranked, case_grades)})
+            queries["short"] = case["short_query"]
+        for qname, query in queries.items():
+            for rname, rank in rankers.items():
+                row = {"case": case["id"], "query": qname, "retriever": rname}
+                row["relevant"] = n_relevant
+                rows.append({**row, **score_ranking(rank(query), case_grades)})
 
     print(f"Metrics at k={K}. Skipped {skipped} cases (unfinished or no relevant trial).\n")
     print(pd.DataFrame(rows).to_string(index=False, float_format="{:.3f}".format))
