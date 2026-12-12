@@ -27,7 +27,7 @@ def make_encoder(model_name: str = MODEL_NAME) -> Encoder:
     """Load the model and return a function that embeds a list of texts."""
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer(model_name)
+    model = SentenceTransformer(model_name, device="cpu")
     model.max_seq_length = MAX_TOKENS
 
     def encode(texts: list[str]) -> np.ndarray:
@@ -66,6 +66,7 @@ class DenseSearcher:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # hide per-request noise
     trials = pd.read_parquet(TRIALS_FILE).reset_index(drop=True)
     docs = build_documents(trials)
     encoder = make_encoder()
