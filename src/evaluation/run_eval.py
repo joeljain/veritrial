@@ -10,6 +10,7 @@ import pandas as pd
 
 from src.evaluation.metrics import ndcg_at_k, recall_at_k, reciprocal_rank
 from src.retrieval.bm25_search import BM25Searcher
+from src.retrieval.filters import eligible_mask, filter_ranking
 from src.retrieval.fusion import reciprocal_rank_fusion
 
 CASES_FILE = Path("eval/cases.json")
@@ -68,6 +69,11 @@ def build_rankers(trials: pd.DataFrame) -> dict[str, Ranker]:
     return rankers
 
 
+def make_row(case_id, qname, rname, n_relevant, ranked, grades) -> dict:
+    head = {"case": case_id, "query": qname, "retriever": rname, "relevant": n_relevant}
+    return {**head, **score_ranking(ranked, grades)}
+
+
 def main() -> None:
     cases = json.loads(CASES_FILE.read_text())
     sheet = pd.read_csv(SHEET_FILE, dtype=str, keep_default_na=False)
@@ -83,14 +89,22 @@ def main() -> None:
         if case["id"] not in complete or n_relevant == 0:
             skipped += 1
             continue
+        allowed = None
+        if "age" in case and "sex" in case:
+            mask = eligible_mask(trials, case["age"], case["sex"])
+            allowed = set(trials.loc[mask, "nct_id"])
         queries = {"long": case["query"]}
         if "short_query" in case:
             queries["short"] = case["short_query"]
         for qname, query in queries.items():
             for rname, rank in rankers.items():
-                row = {"case": case["id"], "query": qname, "retriever": rname}
-                row["relevant"] = n_relevant
-                rows.append({**row, **score_ranking(rank(query), case_grades)})
+                ranked = rank(query)
+                rows.append(make_row(case["id"], qname, rname, n_relevant, ranked, case_grades))
+                if allowed is not None:
+                    kept = filter_ranking(ranked, allowed)
+                    rows.append(
+                        make_row(case["id"], qname, rname + "+filter", n_relevant, kept, case_grades)
+                    )
 
     print(f"Metrics at k={K}. Skipped {skipped} cases (unfinished or no relevant trial).\n")
     print(pd.DataFrame(rows).to_string(index=False, float_format="{:.3f}".format))
