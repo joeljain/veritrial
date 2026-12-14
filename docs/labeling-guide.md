@@ -24,3 +24,6 @@ Rules
 - "N prior lines" in a metastatic patient means N lines of treatment for the
   advanced disease. A trial restricted to first-line (no prior therapy for
   advanced disease) is a 0 for a patient with one or more prior lines.
+- A narrow cohort restriction that a stage II patient would usually not meet
+  (for example clinical N0 only, when neoadjuvant therapy is being planned) is
+  treated as a 0, not as an unknown. Unstated T and N otherwise make a 1.
