@@ -1,4 +1,4 @@
-from src.agent.schemas import CriterionVerdict, verify_citation
+from src.agent.schemas import CriterionVerdict, summarize_verdicts, verify_citation
 
 
 def test_keeps_verdict_when_quote_exists_in_trial():
@@ -26,3 +26,21 @@ def test_downgrades_to_unknown_when_quote_is_hallucinated():
     checked = verify_citation(v, trial)
     assert checked.verdict == "UNKNOWN"
     assert "Unverified citation" in checked.reason
+
+
+def test_summarize_verdicts_handles_inclusion_and_exclusion_logic():
+    met_inc = CriterionVerdict(
+        criterion_id=0, kind="inclusion", verdict="MET", evidence_quote="a", reason="ok"
+    )
+    safe_exc = CriterionVerdict(
+        criterion_id=1, kind="exclusion", verdict="NOT_MET", evidence_quote="b", reason="ok"
+    )
+    unk_inc = CriterionVerdict(
+        criterion_id=2, kind="inclusion", verdict="UNKNOWN", evidence_quote="c", reason="?"
+    )
+    bad_exc = CriterionVerdict(
+        criterion_id=3, kind="exclusion", verdict="MET", evidence_quote="d", reason="excluded"
+    )
+    assert summarize_verdicts([met_inc, safe_exc]) == "LIKELY_ELIGIBLE"
+    assert summarize_verdicts([met_inc, safe_exc, unk_inc]) == "POSSIBLE"
+    assert summarize_verdicts([met_inc, bad_exc]) == "INELIGIBLE"

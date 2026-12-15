@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+TrialStatus = Literal["LIKELY_ELIGIBLE", "POSSIBLE", "INELIGIBLE"]
+
 
 class PatientProfile(BaseModel):
     """Structured representation extracted from a plain-language patient case."""
@@ -30,6 +32,14 @@ class CriterionVerdict(BaseModel):
     reason: str
 
 
+class TrialAssessment(BaseModel):
+    """Verified trial-level eligibility summary and per-criterion verdicts."""
+
+    nct_id: str
+    status: TrialStatus
+    verdicts: list[CriterionVerdict]
+
+
 def _normalize_ws(text: str) -> str:
     return " ".join(text.lower().split())
 
@@ -47,3 +57,17 @@ def verify_citation(verdict: CriterionVerdict, trial_text: str) -> CriterionVerd
             }
         )
     return verdict
+
+
+def summarize_verdicts(verdicts: list[CriterionVerdict]) -> TrialStatus:
+    """Aggregate verified per-criterion verdicts into a trial-level status."""
+    if not verdicts:
+        return "POSSIBLE"
+    for v in verdicts:
+        if v.kind == "inclusion" and v.verdict == "NOT_MET":
+            return "INELIGIBLE"
+        if v.kind == "exclusion" and v.verdict == "MET":
+            return "INELIGIBLE"
+    if any(v.verdict == "UNKNOWN" for v in verdicts):
+        return "POSSIBLE"
+    return "LIKELY_ELIGIBLE"
