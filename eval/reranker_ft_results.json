@@ -1,0 +1,95 @@
+{
+  "per_case": [
+    {
+      "case": "c01",
+      "query": "long",
+      "retriever": "minilm-base",
+      "relevant": 8,
+      "recall": 0.375,
+      "ndcg": 0.2505575836256369,
+      "mrr": 0.16666666666666666,
+      "unjudged": 0
+    },
+    {
+      "case": "c01",
+      "query": "long",
+      "retriever": "minilm-finetuned",
+      "relevant": 8,
+      "recall": 0.375,
+      "ndcg": 0.2505575836256369,
+      "mrr": 0.16666666666666666,
+      "unjudged": 0
+    },
+    {
+      "case": "c02",
+      "query": "long",
+      "retriever": "minilm-base",
+      "relevant": 10,
+      "recall": 0.4,
+      "ndcg": 0.36265435708722255,
+      "mrr": 0.3333333333333333,
+      "unjudged": 0
+    },
+    {
+      "case": "c02",
+      "query": "long",
+      "retriever": "minilm-finetuned",
+      "relevant": 10,
+      "recall": 0.4,
+      "ndcg": 0.36265435708722255,
+      "mrr": 0.3333333333333333,
+      "unjudged": 0
+    },
+    {
+      "case": "c03",
+      "query": "long",
+      "retriever": "minilm-base",
+      "relevant": 11,
+      "recall": 0.18181818181818182,
+      "ndcg": 0.2528128000695054,
+      "mrr": 0.5,
+      "unjudged": 0
+    },
+    {
+      "case": "c03",
+      "query": "long",
+      "retriever": "minilm-finetuned",
+      "relevant": 11,
+      "recall": 0.18181818181818182,
+      "ndcg": 0.2528128000695054,
+      "mrr": 0.5,
+      "unjudged": 0
+    }
+  ],
+  "macro": [
+    {
+      "retriever": "minilm-base",
+      "recall": 0.3189393939393939,
+      "ndcg": 0.2886749135941216,
+      "mrr": 0.3333333333333333
+    },
+    {
+      "retriever": "minilm-finetuned",
+      "recall": 0.3189393939393939,
+      "ndcg": 0.2886749135941216,
+      "mrr": 0.3333333333333333
+    }
+  ],
+  "fold_losses": {
+    "c01": [
+      NaN,
+      NaN,
+      NaN
+    ],
+    "c02": [
+      NaN,
+      NaN,
+      NaN
+    ],
+    "c03": [
+      NaN,
+      NaN,
+      NaN
+    ]
+  }
+}
