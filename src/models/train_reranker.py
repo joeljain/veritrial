@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import mlflow
@@ -26,9 +27,9 @@ from src.retrieval.bm25_search import BM25Searcher
 from src.retrieval.filters import eligible_mask, filter_ranking
 from src.retrieval.rerank import MAX_LENGTH, rerank, trial_text
 
-BASE_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+BASE_MODEL = "BAAI/bge-reranker-base"
 CRITERIA_FILE = Path("data/processed/criteria.parquet")
-MODEL_OUT = Path("models/reranker-minilm-ft")
+MODEL_OUT = Path("models/reranker-bge-ft")
 RESULTS_OUT = Path("eval/reranker_ft_results.json")
 GRADE_TO_TARGET = {"0": 0.0, "1": 0.7, "2": 1.0}
 
@@ -48,23 +49,35 @@ class PairDataset(Dataset):
         return self.queries[idx], self.texts[idx], self.targets[idx]
 
 
+def _freeze_lower_layers(model: torch.nn.Module, keep_top: int = 4) -> None:
+    """Freeze lower Transformer encoder blocks so only top layers + head adapt."""
+    backbone = getattr(model, "roberta", None) or getattr(model, "bert", None)
+    if backbone is not None and hasattr(backbone, "encoder"):
+        layers = backbone.encoder.layer
+        for layer in layers[: max(0, len(layers) - keep_top)]:
+            for param in layer.parameters():
+                param.requires_grad = False
+
+
 def finetune_cross_encoder(
     train_df: pd.DataFrame,
     model_name: str = BASE_MODEL,
-    epochs: int = 3,
+    epochs: int = 2,
     batch_size: int = 8,
-    lr: float = 2e-5,
+    lr: float = 3e-5,
     ce: CrossEncoder | None = None,
 ) -> tuple[CrossEncoder, list[float]]:
-    """Fine-tune a CrossEncoder in float32 with PyTorch BCEWithLogitsLoss on CPU."""
+    """Fine-tune top Transformer layers + head with BCEWithLogitsLoss on CPU."""
     torch.manual_seed(42)
     if ce is None:
         ce = CrossEncoder(model_name, device="cpu", max_length=MAX_LENGTH)
     model = ce.model.float()
+    _freeze_lower_layers(model, keep_top=4)
     tokenizer = ce.tokenizer
     model.train()
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
     loss_fn = torch.nn.BCEWithLogitsLoss()
     loader = DataLoader(PairDataset(train_df), batch_size=batch_size, shuffle=True)
 
@@ -84,10 +97,13 @@ def finetune_cross_encoder(
             optimizer.zero_grad()
             logits = model(**encoded).logits
             loss = loss_fn(logits, labels)
+            batch_loss = float(loss.item())
+            if not math.isfinite(batch_loss):
+                raise FloatingPointError("Non-finite training loss encountered")
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             optimizer.step()
-            total_loss += float(loss.item()) * len(targets)
+            total_loss += batch_loss * len(targets)
         epoch_losses.append(total_loss / max(len(train_df), 1))
 
     model.eval()
@@ -165,10 +181,10 @@ def main() -> None:
         ft_ranked = rerank(query, kept, texts, ft_scorer, top=50)
 
         rows.append(
-            make_row(held_out, "long", "minilm-base", n_relevant, base_ranked, case_grades)
+            make_row(held_out, "long", "bge-base", n_relevant, base_ranked, case_grades)
         )
         rows.append(
-            make_row(held_out, "long", "minilm-finetuned", n_relevant, ft_ranked, case_grades)
+            make_row(held_out, "long", "bge-finetuned", n_relevant, ft_ranked, case_grades)
         )
         print(f"Finished fold {held_out} | losses: {fold_losses[held_out]}", flush=True)
 
@@ -193,19 +209,19 @@ def main() -> None:
     final_ce.save(str(MODEL_OUT))
 
     mlflow.set_experiment("clinicaltrial-navigator-dl-reranker")
-    with mlflow.start_run(run_name="minilm-cross-encoder-pytorch-ft"):
+    with mlflow.start_run(run_name="bge-cross-encoder-pytorch-ft"):
         mlflow.log_params(
             {
                 "base_model": BASE_MODEL,
-                "epochs": 3,
+                "epochs": 2,
                 "batch_size": 8,
-                "lr": 2e-5,
-                "dtype": "float32",
+                "lr": 3e-5,
+                "frozen_lower_layers": 8,
                 "train_pairs_total": len(full_train),
                 "mined_pairs": len(mined),
             }
         )
-        ft_macro = summary.set_index("retriever").loc["minilm-finetuned"]
+        ft_macro = summary.set_index("retriever").loc["bge-finetuned"]
         mlflow.log_metrics(
             {
                 "macro_recall_at_10": float(ft_macro["recall"]),

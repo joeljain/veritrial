@@ -1,6 +1,7 @@
 import math
 
 import pandas as pd
+import pytest
 import torch
 from transformers import BertConfig, BertForSequenceClassification
 
@@ -32,11 +33,11 @@ def test_pair_dataset_returns_typed_tuples():
     assert y == 1.0
 
 
-def test_finetune_casts_fp16_to_fp32_and_avoids_nan_loss():
+def test_finetune_freezes_lower_layers_and_raises_on_nan():
     cfg = BertConfig(
         vocab_size=16,
         hidden_size=16,
-        num_hidden_layers=1,
+        num_hidden_layers=6,
         num_attention_heads=2,
         num_labels=1,
     )
@@ -59,6 +60,13 @@ def test_finetune_casts_fp16_to_fp32_and_avoids_nan_loss():
             "target": [1.0, 0.0, 0.7, 0.0],
         }
     )
-    _, losses = finetune_cross_encoder(df, epochs=2, batch_size=2, ce=DummyCE())  # type: ignore[arg-type]
+    ce = DummyCE()
+    _, losses = finetune_cross_encoder(df, epochs=2, batch_size=2, ce=ce)  # type: ignore[arg-type]
     assert len(losses) == 2
     assert all(math.isfinite(loss) for loss in losses)
+    assert not any(p.requires_grad for p in ce.model.bert.encoder.layer[0].parameters())
+    assert all(p.requires_grad for p in ce.model.bert.encoder.layer[-1].parameters())
+
+    df_nan = df.assign(target=[float("nan")] * 4)
+    with pytest.raises(FloatingPointError):
+        finetune_cross_encoder(df_nan, epochs=1, batch_size=2, ce=DummyCE())  # type: ignore[arg-type]
