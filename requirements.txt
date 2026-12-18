@@ -37,7 +37,7 @@ gunicorn==26.2.0
 h11==0.16.0
 hf-xet==1.8.2
 httpcore2==2.18.1
-httpx2==2.18.1
+httpx
 huey==3.5.5
 huggingface_hub==2.7.0
 idna==3.21
@@ -117,7 +117,6 @@ sympy==1.14.0
 threadpoolctl==3.8.0
 tokenizers==0.23.3
 tomlkit==0.15.3
-torch==2.15.0
 tqdm==4.70.1
 transformers==5.27.1
 truststore==0.10.5
