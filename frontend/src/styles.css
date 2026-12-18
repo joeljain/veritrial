@@ -266,3 +266,111 @@ code, pre {
 .panel, .card, section { min-width: 0; max-width: 100%; overflow: hidden; }
 .doc-preview pre, .merged-preview pre, .doc-preview-content { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 header, .topbar, .workbench-header { position: sticky; top: 0; z-index: 40; }
+
+/* Sticky header: opaque background so scrolled fields don't bleed through */
+.topbar, header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: #0b1120;
+}
+
+/* Force vertical + horizontal scroll inside Merged Document Text Preview */
+.preview-box, details pre {
+  max-height: 260px;
+  overflow-y: auto;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Audit Trail card contrast & spacing */
+.audit-card button,
+.exports button,
+[class*="export"] button {
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1px solid #475569;
+  opacity: 1;
+}
+
+.audit-meta,
+.case-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.endpoint-input,
+input[value*="localhost:8000"] {
+  min-width: 190px;
+  text-overflow: ellipsis;
+}
+
+/* Exact selectors for AuditHistoryPanel.tsx */
+.meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.row-actions a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1px solid #475569;
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.row-actions a:hover {
+  background: #334155;
+  border-color: #64748b;
+}
+
+section.panel .meta-line {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px 18px !important;
+  margin-bottom: 12px !important;
+}
+
+section.panel .meta-line > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+section.panel .row-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  margin-top: 8px;
+}
+
+section.panel .row-actions a {
+  display: inline-flex !important;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: #f8fafc !important;
+  background: #1e293b !important;
+  border: 1px solid #475569 !important;
+  text-decoration: none;
+}
+
+section.panel .override-list {
+  margin-top: 14px;
+}
