@@ -35,3 +35,9 @@ jobs:
           python -m src.eval.cli --run-name ci-gate --top-k 10 --export-jsonl artifacts/overrides_eval.jsonl > artifacts/eval_summary.json
           python scripts/retrain_from_overrides.py --input artifacts/overrides_eval.jsonl --output artifacts/hard_negatives.jsonl
           python scripts/check_regression_gate.py --metrics-json artifacts/eval_summary.json --export-jsonl artifacts/overrides_eval.jsonl
+
+      - name: Run reranker hard-negative ablation
+        env:
+          PYTHONPATH: .
+        run: |
+          python scripts/train_reranker_ablation.py --hard-negatives artifacts/hard_negatives.jsonl --output artifacts/reranker_ablation.json
