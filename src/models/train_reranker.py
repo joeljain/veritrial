@@ -71,6 +71,7 @@ def finetune_cross_encoder(
     torch.manual_seed(42)
     if ce is None:
         ce = CrossEncoder(model_name, device="cpu", max_length=MAX_LENGTH)
+    assert ce.model is not None
     model = ce.model.float()
     _freeze_lower_layers(model, keep_top=4)
     tokenizer = ce.tokenizer
@@ -111,6 +112,7 @@ def finetune_cross_encoder(
 
 
 def _as_scorer(ce: CrossEncoder):
+    assert ce.model is not None
     ce.model.float()
 
     def score(pairs: list[tuple[str, str]]) -> list[float]:
@@ -125,7 +127,7 @@ def main() -> None:
     cases = {c["id"]: c for c in cases_list}
     sheet = pd.read_csv(SHEET_FILE, dtype=str, keep_default_na=False)
     complete = sorted(
-        c for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()
+        str(c) for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()
     )
     trials = pd.read_parquet(TRIALS_FILE).reset_index(drop=True)
     texts = {
@@ -149,7 +151,7 @@ def main() -> None:
         trials,
         crit_summary,
         BM25Searcher(trials),
-        exclude_case_ids=set(complete),
+        exclude_case_ids={str(c) for c in complete},
     )
 
     rankers = build_rankers(trials)
@@ -166,15 +168,15 @@ def main() -> None:
             [train_gold, mined[["query", "text", "target"]]], ignore_index=True
         )
         ft_ce, losses = finetune_cross_encoder(train_df)
-        fold_losses[held_out] = [round(x, 4) for x in losses]
+        fold_losses[str(held_out)] = [round(x, 4) for x in losses]
         ft_scorer = _as_scorer(ft_ce)
 
-        case = cases[held_out]
+        case = cases[str(held_out)]
         query = case["query"]
         case_grades = grades[held_out]
         n_relevant = sum(1 for g in case_grades.values() if g >= 1)
         mask = eligible_mask(trials, case["age"], case["sex"])
-        allowed = set(trials.loc[mask, "nct_id"])
+        allowed = {str(x) for x in trials.loc[mask, "nct_id"]}
         kept = filter_ranking(rankers["hybrid"](query), allowed)
 
         base_ranked = rerank(query, kept, texts, base_scorer, top=50)
@@ -186,7 +188,7 @@ def main() -> None:
         rows.append(
             make_row(held_out, "long", "bge-finetuned", n_relevant, ft_ranked, case_grades)
         )
-        print(f"Finished fold {held_out} | losses: {fold_losses[held_out]}", flush=True)
+        print(f"Finished fold {held_out!s} | losses: {fold_losses[str(held_out)]}", flush=True)
 
     res_df = pd.DataFrame(rows)
     print("\nPyTorch Cross-Encoder LOGO-CV Comparison (k=10):\n")
@@ -224,9 +226,9 @@ def main() -> None:
         ft_macro = summary.set_index("retriever").loc["bge-finetuned"]
         mlflow.log_metrics(
             {
-                "macro_recall_at_10": float(ft_macro["recall"]),
-                "macro_ndcg_at_10": float(ft_macro["ndcg"]),
-                "macro_mrr": float(ft_macro["mrr"]),
+                "macro_recall_at_10": float(str(ft_macro["recall"])),
+                "macro_ndcg_at_10": float(str(ft_macro["ndcg"])),
+                "macro_mrr": float(str(ft_macro["mrr"])),
                 "final_train_loss": float(final_losses[-1]),
             }
         )

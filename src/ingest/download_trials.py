@@ -36,7 +36,7 @@ def make_fetcher(session: requests.Session) -> FetchPage:
     """Return a function that fetches one page of results."""
 
     def fetch_page(page_token: str | None = None) -> dict:
-        params = {
+        params: dict[str, str | int] = {
             "query.cond": CONDITION,
             "filter.overallStatus": STATUSES,
             "pageSize": PAGE_SIZE,

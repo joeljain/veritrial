@@ -26,6 +26,13 @@ def is_hard_negative(feats: dict[str, float]) -> bool:
     )
 
 
+
+def _as_int(val: object, default: int) -> int:
+    if val is None or val == "":
+        return default
+    return int(float(str(val)))
+
+
 def mine_weak_pairs(
     cases: list[dict],
     trials: pd.DataFrame,
@@ -64,8 +71,8 @@ def mine_weak_pairs(
                 inclusion_text=str(crit["inc_text"]),
                 exclusion_text=str(crit["exc_text"]),
                 phases=trial["phases"],
-                n_inclusion=int(crit["n_inc"]),
-                n_exclusion=int(crit["n_exc"]),
+                n_inclusion=_as_int(crit["n_inc"], 0),
+                n_exclusion=_as_int(crit["n_exc"], 0),
             )
             if is_hard_negative(feats):
                 rows.append(
@@ -95,7 +102,7 @@ def mine_weak_pairs(
 def main() -> None:
     cases = json.loads(CASES_FILE.read_text())
     sheet = pd.read_csv("eval/label_sheet.csv", dtype=str, keep_default_na=False)
-    gold_cases = {c for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()}
+    gold_cases = {str(c) for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()}
     trials = pd.read_parquet(TRIALS_FILE).reset_index(drop=True)
     crit_summary = summarize_criteria(pd.read_parquet(CRITERIA_FILE))
     bm25 = BM25Searcher(trials)
