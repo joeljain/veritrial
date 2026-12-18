@@ -43,3 +43,15 @@ docker compose config --quiet
 - **Test Suite:** `80 passed`
 - **Compose Config:** Validated via `docker compose config --quiet`
 - **CI:** `.github/workflows/ci.yml`
+
+## Architecture & MLOps Loop
+
+```mermaid
+flowchart LR
+    A[Trial Corpus] --> B[FastAPI Retrieval] --> C[LightGBM + SHAP] --> D[Calibration & Abstention] --> E[CI & PHI Gate]
+```
+
+## Calibration & MLOps Gates
+- Calibration: `src/eval/calibration.py`
+- Override export: `scripts/retrain_from_overrides.py` (9 -> 5 unique)
+- CI gate: `scripts/check_regression_gate.py`
