@@ -1,3 +1,4 @@
+import { ShapAttributionList } from "./VeriTrialPolish";
 import React, { useMemo, useState } from "react";
 import type { CriterionVerdict, TrialMatch, VerdictValue } from "../types";
 
@@ -155,16 +156,12 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
           </div>
 
           {activeTrial.shap_contributions && (
-            <div className="shap-box">
-              <strong>SHAP Ranking Contributions</strong>
-              <ul>
-                {Object.entries(activeTrial.shap_contributions).map(([feat, val]) => (
-                  <li key={feat}>
-                    <code>{feat}</code>: <strong>{val >= 0 ? `+${val}` : val}</strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ShapAttributionList
+              features={Object.entries(activeTrial.shap_contributions).map(([name, value]) => ({
+                name,
+                value: Number(value),
+              }))}
+            />
           )}
 
           {auditId && (
