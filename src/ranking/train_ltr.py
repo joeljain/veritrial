@@ -64,7 +64,7 @@ def main() -> None:
     cases = {c["id"]: c for c in json.loads(CASES_FILE.read_text())}
     sheet = pd.read_csv(SHEET_FILE, dtype=str, keep_default_na=False)
     complete = sorted(
-        c for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()
+        str(c) for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()
     )
     labeled = sheet[sheet["case_id"].isin(complete) & sheet["label"].isin(VALID)].copy()
 
@@ -169,9 +169,9 @@ def main() -> None:
         ltr_macro = summary.set_index("retriever").loc["hybrid+filter+ltr"]
         mlflow.log_metrics(
             {
-                "macro_recall_at_10": float(ltr_macro["recall"]),
-                "macro_ndcg_at_10": float(ltr_macro["ndcg"]),
-                "macro_mrr": float(ltr_macro["mrr"]),
+                "macro_recall_at_10": float(str(ltr_macro["recall"])),
+                "macro_ndcg_at_10": float(str(ltr_macro["ndcg"])),
+                "macro_mrr": float(str(ltr_macro["mrr"])),
             }
         )
         RESULTS_OUT.write_text(

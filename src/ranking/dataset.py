@@ -26,6 +26,11 @@ FEATURE_COLS = [
 ]
 
 
+def _as_int(val: object, default: int) -> int:
+    if val is None or val == "":
+        return default
+    return int(float(str(val)))
+
 def summarize_criteria(criteria: pd.DataFrame) -> dict[str, dict[str, object]]:
     """Aggregate inclusion/exclusion texts and line counts per trial."""
     summary: dict[str, dict[str, object]] = {}
@@ -89,9 +94,9 @@ def build_feature_table(
                 title=str(trial["title"] or ""),
                 inclusion_text=str(crit["inc_text"]),
                 exclusion_text=str(crit["exc_text"]),
-                phases=trial["phases"],
-                n_inclusion=int(crit["n_inc"]),
-                n_exclusion=int(crit["n_exc"]),
+                phases=str(trial["phases"]),
+                n_inclusion=_as_int(crit["n_inc"], 0),
+                n_exclusion=_as_int(crit["n_exc"], 0),
             )
             record: dict[str, object] = {
                 "case_id": str(case_id),
@@ -105,7 +110,7 @@ def build_feature_table(
                 **dom,
             }
             if hasattr(row, "label") and str(row.label) != "":
-                record["label"] = int(row.label)
+                record["label"] = _as_int(row.label, 0)
             rows.append(record)
 
     return pd.DataFrame(rows)

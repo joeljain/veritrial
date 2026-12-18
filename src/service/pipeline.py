@@ -59,6 +59,8 @@ class TrialMatch(BaseModel):
 class NavigationResponse(BaseModel):
     """Full structured response returned by the ClinicalTrialNavigator service."""
 
+    case_id: str | None = None
+    audit_id: str | None = None
     query: str
     patient_profile: PatientProfile
     injection_warnings: list[str] = Field(default_factory=list)
@@ -145,6 +147,7 @@ def make_calibrated_criterion_evaluator(
                         kind=kind if kind in ("inclusion", "exclusion", "unknown") else "unknown",  # type: ignore[arg-type]
                         verdict=pred,  # type: ignore[arg-type]
                         evidence_quote=text,
+                        confidence=float(conf),
                         reason=f"Calibrated {pred} (p={conf:.2f}, T={temperature:.2f})",
                     )
                 )

@@ -4,3 +4,14 @@ __pycache__/
 .DS_Store
 mlruns/
 /models/
+
+# Local DBs, caches, and build artifacts
+mlflow.db
+*.db
+*.db-journal
+.pytest_cache/
+__pycache__/
+*.py[cod]
+frontend/node_modules/
+frontend/dist/
+.venv/

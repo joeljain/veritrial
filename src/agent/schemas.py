@@ -9,6 +9,18 @@ from pydantic import BaseModel, Field
 TrialStatus = Literal["LIKELY_ELIGIBLE", "POSSIBLE", "INELIGIBLE"]
 
 
+class EvidenceSpan(BaseModel):
+    """Exact source span tracing an extracted clinical field back to input text."""
+
+    field: str
+    value: str
+    source_doc: str = "inline_note"
+    quote: str
+    start_char: int = -1
+    end_char: int = -1
+    confidence: float = 1.0
+
+
 class PatientProfile(BaseModel):
     """Structured representation extracted from a plain-language patient case."""
 
@@ -20,6 +32,9 @@ class PatientProfile(BaseModel):
     prior_therapies: list[str] = Field(default_factory=list)
     ecog: int | None = None
     comorbidities: list[str] = Field(default_factory=list)
+    missing_fields: list[str] = Field(default_factory=list)
+    contradictions: list[str] = Field(default_factory=list)
+    provenance: list[EvidenceSpan] = Field(default_factory=list)
 
 
 class CriterionVerdict(BaseModel):
@@ -30,6 +45,9 @@ class CriterionVerdict(BaseModel):
     verdict: Literal["MET", "NOT_MET", "UNKNOWN"]
     evidence_quote: str
     reason: str
+    confidence: float = 0.0
+    overridden_by: str | None = None
+    override_note: str | None = None
 
 
 class TrialAssessment(BaseModel):
@@ -38,6 +56,7 @@ class TrialAssessment(BaseModel):
     nct_id: str
     status: TrialStatus
     verdicts: list[CriterionVerdict]
+    missing_evidence: list[str] = Field(default_factory=list)
 
 
 def _normalize_ws(text: str) -> str:

@@ -1,4 +1,4 @@
-"""Zero-API-key structured patient parser with optional fine-tuned LoRA adapter."""
+"""Zero-API-key structured patient parser with provenance, missing-field, and conflict checks."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from src.agent.safety import sanitize_untrusted_text
-from src.agent.schemas import PatientProfile
+from src.agent.schemas import EvidenceSpan, PatientProfile
 from src.ranking.features import PRIOR_LINE_RE, extract_markers, extract_settings
 
 logger = logging.getLogger(__name__)
@@ -19,9 +19,150 @@ ECOG_RE = re.compile(
     r"\bECOG\s*(?:PS|performance\s*status)?\s*[:=]?\s*([0-4])\b", re.IGNORECASE
 )
 LINES_NUM_RE = re.compile(r"\b(\d+)\s+prior\s+lines?\b", re.IGNORECASE)
+NEGATION_RE = re.compile(
+    r"\b(?:no|not|denies|without|negative\s+for|ruled\s+out|absent)\b",
+    re.IGNORECASE,
+)
+UNCERTAINTY_RE = re.compile(
+    r"\b(?:possible|suspected|equivocal|uncertain|query|pending|rule\s+out|likely)\b",
+    re.IGNORECASE,
+)
 
 
-def parse_patient_deterministic(query: str) -> PatientProfile:
+def _find_span(
+    text: str, field: str, value: str, pattern: re.Pattern[str], source_doc: str = "inline_note"
+) -> EvidenceSpan | None:
+    match = pattern.search(text)
+    if not match:
+        return None
+    return EvidenceSpan(
+        field=field,
+        value=value,
+        source_doc=source_doc,
+        quote=match.group(0),
+        start_char=match.start(),
+        end_char=match.end(),
+        confidence=1.0,
+    )
+
+
+def detect_negated_or_uncertain_spans(
+    text: str, source_doc: str = "inline_note"
+) -> tuple[list[EvidenceSpan], list[EvidenceSpan]]:
+    """Identify negated and uncertain clinical clauses with character spans."""
+    negated: list[EvidenceSpan] = []
+    uncertain: list[EvidenceSpan] = []
+    for sentence_match in re.finditer(r"[^.!?\n]+[.!?\n]?", text):
+        sent = sentence_match.group(0).strip()
+        if not sent:
+            continue
+        start = sentence_match.start()
+        end = sentence_match.end()
+        if NEGATION_RE.search(sent):
+            negated.append(
+                EvidenceSpan(
+                    field="negation",
+                    value=sent,
+                    source_doc=source_doc,
+                    quote=sent,
+                    start_char=start,
+                    end_char=end,
+                    confidence=0.9,
+                )
+            )
+        if UNCERTAINTY_RE.search(sent):
+            uncertain.append(
+                EvidenceSpan(
+                    field="uncertainty",
+                    value=sent,
+                    source_doc=source_doc,
+                    quote=sent,
+                    start_char=start,
+                    end_char=end,
+                    confidence=0.85,
+                )
+            )
+    return negated, uncertain
+
+
+def enrich_profile_diagnostics(
+    profile: PatientProfile, clean_text: str, source_doc: str = "inline_note"
+) -> PatientProfile:
+    """Attach missing-field alerts, clinical contradictions, and character provenance spans."""
+    missing: list[str] = []
+    if profile.age is None:
+        missing.append("age")
+    if profile.sex is None:
+        missing.append("sex")
+    if profile.setting == "unknown":
+        missing.append("setting")
+    if not profile.biomarkers:
+        missing.append("biomarkers")
+    if profile.ecog is None:
+        missing.append("ecog")
+    if profile.prior_lines is None:
+        missing.append("prior_lines")
+
+    contradictions: list[str] = list(profile.contradictions)
+    raw_markers = extract_markers(clean_text)
+    for marker, signs in sorted(raw_markers.items()):
+        if "pos" in signs and "neg" in signs:
+            contradictions.append(
+                f"Conflicting {marker.upper()} status in clinical text (both positive and negative mentioned)."
+            )
+
+    lower = clean_text.lower()
+    if profile.sex == "MALE" and re.search(r"\b(pregnant|pregnancy)\b", lower):
+        contradictions.append("Contradictory sex/pregnancy mention (MALE with pregnancy term).")
+
+    settings = extract_settings(clean_text)
+    if "neoadjuvant" in settings and "metastatic" in settings:
+        contradictions.append("Conflicting disease setting (neoadjuvant vs metastatic).")
+
+    spans: list[EvidenceSpan] = list(profile.provenance)
+    if not spans:
+        if profile.age is not None:
+            sp = _find_span(clean_text, "age", str(profile.age), AGE_RE, source_doc)
+            if sp:
+                spans.append(sp)
+        if profile.sex is not None:
+            sp = _find_span(
+                clean_text,
+                "sex",
+                profile.sex,
+                re.compile(r"\b(woman|women|female|man|men|male)\b", re.IGNORECASE),
+                source_doc,
+            )
+            if sp:
+                spans.append(sp)
+        if profile.ecog is not None:
+            sp = _find_span(clean_text, "ecog", str(profile.ecog), ECOG_RE, source_doc)
+            if sp:
+                spans.append(sp)
+        for marker, sign in profile.biomarkers.items():
+            sp = _find_span(
+                clean_text,
+                f"biomarker:{marker}",
+                sign,
+                re.compile(
+                    rf"\b{re.escape(marker)}[\s\-+]*(?:positive|negative|\+|\-)?",
+                    re.IGNORECASE,
+                ),
+                source_doc,
+            )
+            if sp:
+                spans.append(sp)
+
+    return profile.model_copy(
+        update={
+            "missing_fields": missing,
+            "contradictions": contradictions,
+            "provenance": spans,
+        }
+    )
+
+
+def parse_patient_deterministic(query: str, source_doc: str = "inline_note") -> PatientProfile:
     """Extract structured PatientProfile fields deterministically without external APIs."""
     clean = sanitize_untrusted_text(query)
     lower = clean.lower()
@@ -29,7 +170,7 @@ def parse_patient_deterministic(query: str) -> PatientProfile:
     age_match = AGE_RE.search(clean)
     age = int(age_match.group(1)) if age_match else None
 
-    sex = None
+    sex: str | None = None
     if re.search(r"\b(woman|women|female|she|her)\b", lower):
         sex = "FEMALE"
     elif re.search(r"\b(man|men|male|he|his)\b", lower):
@@ -60,19 +201,22 @@ def parse_patient_deterministic(query: str) -> PatientProfile:
         if term in lower:
             comorbidities.append(term)
 
-    return PatientProfile(
+    base = PatientProfile(
         age=age,
-        sex=sex,
+        sex=sex,  # type: ignore[arg-type]
         setting=setting,  # type: ignore[arg-type]
         biomarkers=biomarkers,
         prior_lines=prior_lines,
         ecog=ecog,
         comorbidities=comorbidities,
     )
+    return enrich_profile_diagnostics(base, clean, source_doc=source_doc)
 
 
 def parse_patient_local(
-    query: str, adapter_dir: Path = DEFAULT_ADAPTER_DIR
+    query: str,
+    adapter_dir: Path = DEFAULT_ADAPTER_DIR,
+    source_doc: str = "inline_note",
 ) -> PatientProfile:
     """Use fine-tuned local LoRA adapter if available, else deterministic parser."""
     clean = sanitize_untrusted_text(query)
@@ -96,16 +240,18 @@ def parse_patient_local(
             inputs = tokenizer(prompt, return_tensors="pt")
             with torch.no_grad():
                 out = model.generate(**inputs, max_new_tokens=180, do_sample=False)
-            generated = tokenizer.decode(
+            decoded = tokenizer.decode(
                 out[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True
             )
+            generated = decoded if isinstance(decoded, str) else " ".join(decoded)
             start = generated.find("{")
             end = generated.rfind("}")
             if start != -1 and end > start:
-                return PatientProfile.model_validate_json(generated[start : end + 1])
+                parsed = PatientProfile.model_validate_json(generated[start : end + 1])
+                return enrich_profile_diagnostics(parsed, clean, source_doc=source_doc)
         except (OSError, RuntimeError, ValueError):
             logger.warning(
                 "Local LoRA adapter failed; falling back to deterministic parser",
                 exc_info=True,
             )
-    return parse_patient_deterministic(clean)
+    return parse_patient_deterministic(clean, source_doc=source_doc)
