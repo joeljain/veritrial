@@ -43,7 +43,7 @@ def build_sheet(cases: list[dict], trials: pd.DataFrame, k: int) -> pd.DataFrame
     searcher = BM25Searcher(trials)
     details = trials.drop_duplicates("nct_id").set_index("nct_id")
     shuffler = random.Random(0)
-    rows = []
+    rows: list[dict[str, object]] = []
     for case in cases:
         candidates = list(searcher.search(case["query"], k=k)["nct_id"])
         shuffler.shuffle(candidates)  # hide the BM25 rank to avoid anchoring

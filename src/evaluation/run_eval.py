@@ -28,7 +28,7 @@ def load_grades(sheet: pd.DataFrame) -> dict[str, dict[str, int]]:
     """Map case id to {trial id: grade}, using labeled rows only."""
     labeled = sheet[sheet["label"].isin(VALID)]
     return {
-        case_id: {n: int(g) for n, g in zip(grp["nct_id"], grp["label"])}
+        str(case_id): {str(n): int(float(str(g))) for n, g in zip(grp["nct_id"], grp["label"])}
         for case_id, grp in labeled.groupby("case_id")
     }
 

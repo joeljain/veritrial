@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import random
+from typing import cast
 
 import pandas as pd
 
@@ -32,7 +33,7 @@ def main() -> None:
     complete = {c for c, g in sheet.groupby("case_id") if g["label"].isin(VALID).all()}
     rng = random.Random(2)
 
-    rows = []
+    rows: list[dict[str, object]] = []
     for case in cases:
         if case["id"] not in complete:
             continue
@@ -43,7 +44,7 @@ def main() -> None:
         existing = sheet.loc[sheet["case_id"] == case["id"], "nct_id"]
         found = new_candidates(lists, existing, rng)
         print(f"{case['id']}: {len(found)} new candidates")
-        rows.extend(make_row(case, details.loc[n], n) for n in found)
+        rows.extend(make_row(case, cast(pd.Series, details.loc[n]), n) for n in found)
 
     if not rows:
         print("Nothing to add.")

@@ -10,6 +10,7 @@ import argparse
 import json
 import random
 from collections.abc import Iterable
+from typing import cast
 
 import pandas as pd
 
@@ -59,7 +60,7 @@ def main() -> None:
         return
 
     details = trials.drop_duplicates("nct_id").set_index("nct_id")
-    rows = [make_row(case, details.loc[n], n) for n in candidates]
+    rows = [make_row(case, cast(pd.Series, details.loc[n]), n) for n in candidates]
     new = pd.DataFrame(rows).astype(object).fillna("").astype(str)
     pd.concat([sheet, new], ignore_index=True).to_csv(SHEET_FILE, index=False)
     print(f"Added {len(new)} new candidates for {args.case_id}.")
