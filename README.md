@@ -55,3 +55,7 @@ flowchart LR
 - Calibration: `src/eval/calibration.py`
 - Override export: `scripts/retrain_from_overrides.py` (9 -> 5 unique)
 - CI gate: `scripts/check_regression_gate.py`
+
+## Pair Generation & Retraining Audit
+- `scripts/build_reranker_pairs.py` builds `807` query-trial rows across `120` queries (`243` rows flagged with `is_hard_negative_override == 1.0` from `artifacts/hard_negatives.jsonl`).
+- `scripts/retrain_lambdarank_real.py` runs a group-split LambdaRank check (`96` train / `24` val queries); `artifacts/` is gitignored, and the current audit records `delta_val: 0.0` (unverified lift until override feature hydration changes the split).
