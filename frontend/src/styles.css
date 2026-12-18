@@ -262,3 +262,7 @@ button.primary:hover { filter: brightness(1.06); }
 code, pre {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
+.workbench-grid, .main-grid { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px; }
+.panel, .card, section { min-width: 0; max-width: 100%; overflow: hidden; }
+.doc-preview pre, .merged-preview pre, .doc-preview-content { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+header, .topbar, .workbench-header { position: sticky; top: 0; z-index: 40; }

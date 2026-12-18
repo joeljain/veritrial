@@ -82,7 +82,7 @@ def get_store() -> CaseAuditStore:
 
 
 class NavigateRequest(BaseModel):
-    query: str = Field(..., min_length=3, max_length=8000)
+    query: str = Field(..., min_length=3, max_length=120000)
     top_k: int = Field(default=5, ge=1, le=25)
     audit_top: int = Field(default=3, ge=0, le=10)
     case_id: str | None = Field(default=None, max_length=120)
