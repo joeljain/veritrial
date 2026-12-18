@@ -22,8 +22,16 @@ jobs:
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           if [ -f pyproject.toml ]; then pip install --no-build-isolation --no-deps -e . || true; fi
       - name: Syntax check
-        run: python -m py_compile src/reports/exporter.py src/service/store.py src/service/api.py
+        run: python -m py_compile src/reports/exporter.py src/service/store.py src/service/api.py src/eval/calibration.py scripts/retrain_from_overrides.py scripts/check_regression_gate.py
       - name: Run tests
         env:
           PYTHONPATH: .
         run: pytest -q
+      - name: Run benchmark & regression gate
+        env:
+          PYTHONPATH: .
+        run: |
+          mkdir -p artifacts
+          python -m src.eval.cli --run-name ci-gate --top-k 10 --export-jsonl artifacts/overrides_eval.jsonl > artifacts/eval_summary.json
+          python scripts/retrain_from_overrides.py --input artifacts/overrides_eval.jsonl --output artifacts/hard_negatives.jsonl
+          python scripts/check_regression_gate.py --metrics-json artifacts/eval_summary.json --export-jsonl artifacts/overrides_eval.jsonl
