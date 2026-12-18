@@ -1,0 +1,194 @@
+import React, { useState } from "react";
+import {
+  buildReportUrl,
+  fetchCaseDetail,
+  intakeClinicalBundle,
+  runNavigation,
+  submitCriterionOverride,
+} from "./api";
+import { AuditHistoryPanel } from "./components/AuditHistoryPanel";
+import { IntakeAndProfilePanel } from "./components/IntakeAndProfilePanel";
+import { TrialComparisonAndDrawer } from "./components/TrialComparisonAndDrawer";
+import type {
+  CaseDetail,
+  PatientProfile,
+  TrialMatch,
+  VerdictValue,
+} from "./types";
+
+const EMPTY_PROFILE: PatientProfile = {
+  age: null,
+  sex: null,
+  diagnosis: null,
+  stage: null,
+  setting: null,
+  ecog: null,
+  biomarkers: {},
+  prior_lines: null,
+};
+
+export const App: React.FC = () => {
+  const [baseUrl, setBaseUrl] = useState<string>("http://localhost:8000");
+  const [apiKey, setApiKey] = useState<string>("");
+  const [caseId, setCaseId] = useState<string>("");
+  const [auditId, setAuditId] = useState<string | undefined>(undefined);
+  const [files, setFiles] = useState<File[]>([]);
+  const [clinicalNote, setClinicalNote] = useState<string>(
+    "54-year-old woman with metastatic HER2-positive breast cancer after 1 prior line of therapy, ECOG 1.",
+  );
+  const [mergedPreview, setMergedPreview] = useState<string>("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [profile, setProfile] = useState<PatientProfile>(EMPTY_PROFILE);
+  const [results, setResults] = useState<TrialMatch[]>([]);
+  const [caseDetail, setCaseDetail] = useState<CaseDetail | null>(null);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const cfg = { baseUrl, apiKey };
+
+  const syncCase = async (targetCaseId?: string) => {
+    const id = targetCaseId ?? caseId;
+    if (!id) return;
+    const detail = await fetchCaseDetail(cfg, id);
+    setCaseDetail(detail);
+  };
+
+  const handleIntake = async () => {
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await intakeClinicalBundle(
+        cfg,
+        files,
+        clinicalNote,
+        caseId || undefined,
+      );
+      setCaseId(res.case_id);
+      setMergedPreview(res.merged_text);
+      setWarnings(res.warnings);
+      setProfile(res.patient_profile);
+      await syncCase(res.case_id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleNavigate = async () => {
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await runNavigation(
+        cfg,
+        mergedPreview || clinicalNote,
+        10,
+        5,
+        caseId || undefined,
+        profile,
+      );
+      if (res.case_id) setCaseId(res.case_id);
+      if (res.audit_id) setAuditId(res.audit_id);
+      setProfile(res.patient_profile);
+      setResults(res.results);
+      if (res.injection_warnings && res.injection_warnings.length > 0) {
+        setWarnings((prev) => [...prev, ...res.injection_warnings!]);
+      }
+      await syncCase(res.case_id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOverride = async (params: {
+    audit_id: string;
+    nct_id: string;
+    criterion_id: number;
+    verdict: VerdictValue;
+    overridden_by: string;
+    override_note: string;
+  }) => {
+    setErrorMsg(null);
+    try {
+      await submitCriterionOverride(cfg, params);
+      if (caseId) {
+        const refreshed = await runNavigation(
+          cfg,
+          mergedPreview || clinicalNote,
+          10,
+          5,
+          caseId,
+          profile,
+        );
+        setResults(refreshed.results);
+        await syncCase(caseId);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const activeCaseId = caseDetail?.case_id || caseId;
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div>
+          <h1>ClinicalTrial Navigator Workbench</h1>
+          <p className="muted">
+            Decision-support audit workspace — human clinician review required; UNKNOWN is never
+            promoted to MET.
+          </p>
+        </div>
+        <div className="conn-inputs">
+          <input
+            type="text"
+            placeholder="API Base URL"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+          />
+          <input
+            type="password"
+            placeholder="X-API-Key (optional)"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+        </div>
+      </header>
+
+      {errorMsg && <div className="alert error">{errorMsg}</div>}
+
+      <main className="layout-grid">
+        <IntakeAndProfilePanel
+          files={files}
+          onFilesChange={setFiles}
+          clinicalNote={clinicalNote}
+          onClinicalNoteChange={setClinicalNote}
+          mergedPreview={mergedPreview}
+          warnings={warnings}
+          profile={profile}
+          onProfileChange={setProfile}
+          onRunIntake={() => void handleIntake()}
+          onRunNavigation={() => void handleNavigate()}
+          busy={busy}
+        />
+
+        <TrialComparisonAndDrawer
+          results={results}
+          auditId={auditId}
+          onOverrideCriterion={handleOverride}
+        />
+
+        <AuditHistoryPanel
+          caseDetail={caseDetail}
+          jsonReportUrl={activeCaseId ? buildReportUrl(cfg, activeCaseId, "json") : null}
+          csvReportUrl={activeCaseId ? buildReportUrl(cfg, activeCaseId, "csv") : null}
+          pdfReportUrl={activeCaseId ? buildReportUrl(cfg, activeCaseId, "pdf") : null}
+          onRefreshCase={() => void syncCase(activeCaseId)}
+        />
+      </main>
+    </div>
+  );
+};
