@@ -48,6 +48,7 @@ class CriterionVerdict(BaseModel):
     evidence_quote: str
     reason: str
     confidence: float = 0.0
+    decision_source: Literal["RULE_ENGINE", "NLI_MODEL", "CLINICIAN_OVERRIDE"] | None = None
     overridden_by: str | None = None
     override_note: str | None = None
 
@@ -62,7 +63,26 @@ class TrialAssessment(BaseModel):
 
 
 def _normalize_ws(text: str) -> str:
-    return " ".join(text.lower().split())
+    import re
+
+    cleaned = (
+        (text or "")
+        .replace("\ufb00", "ff")
+        .replace("\ufb01", "fi")
+        .replace("\ufb02", "fl")
+        .replace("\ufb03", "ffi")
+        .replace("\ufb04", "ffl")
+        .replace("\u00a0", " ")
+        .replace("\\>/=", ">=")
+        .replace("\\>=", ">=")
+        .replace("\\<=", "<=")
+        .replace("\\>", ">")
+        .replace("\\<", "<")
+        .replace("\\_", "_")
+        .replace("\\.", ".")
+    )
+    cleaned = re.sub(r"\\([()\[\]])", r"\1", cleaned)
+    return " ".join(cleaned.lower().split())
 
 
 def verify_citation(verdict: CriterionVerdict, trial_text: str) -> CriterionVerdict:

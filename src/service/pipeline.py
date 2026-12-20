@@ -21,6 +21,7 @@ from src.agent.schemas import (
     TrialAssessment,
     summarize_verdicts,
 )
+from src.eligibility.rule_engine import evaluate_criterion_rule, extract_clinical_facts
 from src.models.calibration import apply_abstention, softmax_np
 from src.models.train_eligibility import (
     LABELS,
@@ -123,46 +124,74 @@ def make_calibrated_criterion_evaluator(
         if not rows:
             return TrialAssessment(nct_id=nct_id, status="POSSIBLE", verdicts=[]), 0.0
 
-        verdicts: list[CriterionVerdict] = []
-        if model is not None:
-            q_vec = _encode_batch(encoder, [patient_query])[0]
-            t_vecs = _encode_batch(encoder, [text for _, _, text in rows])
-            u = np.repeat(q_vec[None, :], len(rows), axis=0)
-            extra = np.stack(
-                [pair_interaction_features(patient_query, kind, text) for _, kind, text in rows]
-            )
-            features = np.concatenate(
-                [u, t_vecs, np.abs(u - t_vecs), u * t_vecs, extra], axis=1
-            ).astype(np.float32)
-            with torch.no_grad():
-                logits = model(torch.tensor(features, dtype=torch.float32)).numpy()
-            probs = softmax_np(logits, temperature=temperature)
-            preds = apply_abstention(probs, labels, threshold=threshold)
+        facts = extract_clinical_facts(patient_query)
+        verdict_slots: list[CriterionVerdict | None] = [None] * len(rows)
+        neural_indices: list[int] = []
 
-            for (cid, kind, text), pred, prob_row in zip(rows, preds, probs):
-                conf = float(np.max(prob_row))
-                verdicts.append(
-                    CriterionVerdict(
+        # Layer 1: Deterministic neurosymbolic clinical rule engine + abstention guards
+        for i, (cid, kind, text) in enumerate(rows):
+            safe_kind = kind if kind in ("inclusion", "exclusion", "unknown") else "unknown"
+            rule_hit = evaluate_criterion_rule(facts, safe_kind, text)
+            if rule_hit is not None:
+                verdict_slots[i] = CriterionVerdict(
+                    criterion_id=cid,
+                    kind=safe_kind,  # type: ignore[arg-type]
+                    verdict=rule_hit.verdict,
+                    evidence_quote=text,
+                    confidence=float(rule_hit.confidence),
+                    decision_source="RULE_ENGINE",
+                    reason=rule_hit.reason,
+                )
+            else:
+                neural_indices.append(i)
+
+        # Layer 2: Calibrated neural classifier only for unresolved semantic criteria
+        if neural_indices:
+            sub_rows = [rows[i] for i in neural_indices]
+            if model is not None:
+                q_vec = _encode_batch(encoder, [patient_query])[0]
+                t_vecs = _encode_batch(encoder, [text for _, _, text in sub_rows])
+                u = np.repeat(q_vec[None, :], len(sub_rows), axis=0)
+                extra = np.stack(
+                    [pair_interaction_features(patient_query, kind, text) for _, kind, text in sub_rows]
+                )
+                features = np.concatenate(
+                    [u, t_vecs, np.abs(u - t_vecs), u * t_vecs, extra], axis=1
+                ).astype(np.float32)
+                with torch.no_grad():
+                    logits = model(torch.tensor(features, dtype=torch.float32)).numpy()
+                probs = softmax_np(logits, temperature=temperature)
+                preds = apply_abstention(probs, labels, threshold=threshold)
+
+                for slot_idx, (cid, kind, text), pred, prob_row in zip(
+                    neural_indices, sub_rows, preds, probs
+                ):
+                    conf = float(np.max(prob_row))
+                    safe_kind = kind if kind in ("inclusion", "exclusion", "unknown") else "unknown"
+                    verdict_slots[slot_idx] = CriterionVerdict(
                         criterion_id=cid,
-                        kind=kind if kind in ("inclusion", "exclusion", "unknown") else "unknown",  # type: ignore[arg-type]
+                        kind=safe_kind,  # type: ignore[arg-type]
                         verdict=pred,  # type: ignore[arg-type]
                         evidence_quote=text,
                         confidence=float(conf),
+                        decision_source="NLI_MODEL",
                         reason=f"Calibrated {pred} (p={conf:.2f}, T={temperature:.2f})",
                     )
-                )
-        else:
-            for cid, kind, text in rows:
-                pred = weak_criterion_label(patient_query, kind, text)
-                verdicts.append(
-                    CriterionVerdict(
+            else:
+                for slot_idx, (cid, kind, text) in zip(neural_indices, sub_rows):
+                    pred = weak_criterion_label(patient_query, kind, text)
+                    safe_kind = kind if kind in ("inclusion", "exclusion", "unknown") else "unknown"
+                    verdict_slots[slot_idx] = CriterionVerdict(
                         criterion_id=cid,
-                        kind=kind if kind in ("inclusion", "exclusion", "unknown") else "unknown",  # type: ignore[arg-type]
+                        kind=safe_kind,  # type: ignore[arg-type]
                         verdict=pred,  # type: ignore[arg-type]
                         evidence_quote=text,
+                        confidence=0.80,
+                        decision_source="RULE_ENGINE",
                         reason=f"Deterministic clinical rule -> {pred}",
                     )
-                )
+
+        verdicts = [v for v in verdict_slots if v is not None]
 
         verified, unsupported_rate = audit_trial_verdicts(verdicts, raw_trial_text)
         status = summarize_verdicts(verified)

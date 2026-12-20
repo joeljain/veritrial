@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.agent.safety import sanitize_untrusted_text
 from src.agent.schemas import EvidenceSpan, PatientProfile
+from src.eligibility.rule_engine import is_term_negated
 from src.ranking.features import PRIOR_LINE_RE, extract_markers, extract_settings
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,10 @@ AGE_RE = re.compile(r"\b(\d{2})[- ]year[- ]old\b", re.IGNORECASE)
 ECOG_RE = re.compile(
     r"\bECOG\s*(?:PS|performance\s*status)?\s*[:=]?\s*([0-4])\b", re.IGNORECASE
 )
-LINES_NUM_RE = re.compile(r"\b(\d+)\s+prior\s+lines?\b", re.IGNORECASE)
+LINES_NUM_RE = re.compile(
+    r"\b(\d+|zero|no|one|single|two|three|four|five)\s+prior\s+lines?\b", re.IGNORECASE
+)
+_LINE_WORDS = {"zero": 0, "no": 0, "one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 NEGATION_RE = re.compile(
     r"\b(?:no|not|denies|without|negative\s+for|ruled\s+out|absent)\b",
     re.IGNORECASE,
@@ -187,7 +191,8 @@ def parse_patient_deterministic(query: str, source_doc: str = "inline_note") -> 
 
     lines_match = LINES_NUM_RE.search(clean)
     if lines_match:
-        prior_lines: int | None = int(lines_match.group(1))
+        tok = lines_match.group(1).lower()
+        prior_lines: int | None = int(tok) if tok.isdigit() else _LINE_WORDS.get(tok)
     elif PRIOR_LINE_RE.search(lower):
         prior_lines = 1
     else:
@@ -198,8 +203,10 @@ def parse_patient_deterministic(query: str, source_doc: str = "inline_note") -> 
 
     comorbidities: list[str] = []
     for term in ("heart failure", "brain metastases", "diabetes", "hypertension"):
-        if term in lower:
-            comorbidities.append(term)
+        for m in re.finditer(rf"\b{re.escape(term)}\b", clean, re.IGNORECASE):
+            if not is_term_negated(clean, m.start()):
+                comorbidities.append(term)
+                break
 
     base = PatientProfile(
         age=age,
