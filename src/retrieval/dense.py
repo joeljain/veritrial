@@ -27,7 +27,10 @@ def make_encoder(model_name: str = MODEL_NAME) -> Encoder:
     """Load the model and return a function that embeds a list of texts."""
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer(model_name, device="cpu")
+    try:
+        model = SentenceTransformer(model_name, device="cpu", local_files_only=True)
+    except Exception:
+        model = SentenceTransformer(model_name, device="cpu")
     model.max_seq_length = MAX_TOKENS
 
     def encode(texts: list[str]) -> np.ndarray:

@@ -50,3 +50,48 @@ def test_detects_setting_and_first_line_conflicts():
     assert feats["first_line_conflict"] == 1.0
     assert feats["setting_match"] == 1.0
     assert parse_phase("PHASE1; PHASE2") == 2.0
+
+
+def test_detects_derived_hr_her2_low_early_stage_brain_and_supportive_conflicts():
+    query = (
+        "54-year-old postmenopausal woman with metastatic HER2-positive, ER-negative, "
+        "PR-negative breast cancer. Brain MRI showed no brain metastases. "
+        "One prior line of systemic therapy for metastatic disease."
+    )
+    aimss = clinical_features(
+        query=query,
+        title="Pilot Study of Hydroxychloroquine for the Treatment of AIMSS",
+        inclusion_text="Diagnosis of DCIS or stage I, II, or III breast cancer. Adjuvant AI.",
+        exclusion_text="",
+        phases="PHASE2",
+        n_inclusion=10,
+        n_exclusion=10,
+    )
+    assert aimss["early_stage_conflict"] == 1.0
+    assert aimss["setting_conflict"] == 1.0
+    assert aimss["supportive_care_mismatch"] == 1.0
+
+    her2_low = clinical_features(
+        query=query,
+        title="Detecting Tumor DNA in HR+/HER2-low Metastatic Breast Cancer",
+        inclusion_text="HR-positive HER2-low metastatic breast cancer. Did not receive any therapy in the metastatic setting.",
+        exclusion_text="",
+        phases="PHASE2",
+        n_inclusion=10,
+        n_exclusion=10,
+    )
+    assert her2_low["marker_conflicts"] >= 1.0
+    assert her2_low["her2_low_conflict"] == 1.0
+    assert her2_low["first_line_conflict"] == 1.0
+
+    brain_trial = clinical_features(
+        query=query,
+        title="Asciminib in HER2+ Breast Cancer Brain Metastases",
+        inclusion_text="Patients with HER2+ metastatic breast cancer with at least one progressive brain metastasis",
+        exclusion_text="",
+        phases="PHASE1; PHASE2",
+        n_inclusion=10,
+        n_exclusion=10,
+    )
+    assert brain_trial["marker_matches"] >= 1.0
+    assert brain_trial["brain_met_conflict"] == 1.0

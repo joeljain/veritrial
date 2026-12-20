@@ -14,7 +14,12 @@ def make_scorer(model_name: str = MODEL_NAME) -> Scorer:
     """Load a cross-encoder on the CPU and return a pair-scoring function."""
     from sentence_transformers import CrossEncoder
 
-    model = CrossEncoder(model_name, device="cpu", max_length=MAX_LENGTH)
+    try:
+        model = CrossEncoder(
+            model_name, device="cpu", max_length=MAX_LENGTH, local_files_only=True
+        )
+    except Exception:
+        model = CrossEncoder(model_name, device="cpu", max_length=MAX_LENGTH)
 
     def score(pairs: list[tuple[str, str]]) -> list[float]:
         scores = model.predict(pairs, batch_size=8, show_progress_bar=False)

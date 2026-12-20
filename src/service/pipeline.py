@@ -1,4 +1,4 @@
-"""End-to-end clinical trial navigation pipeline uniting retrieval, DL, and calibration."""
+"""End-to-end clinical trial navigation pipeline uniting retrieval, DL, LTR, SHAP, and rules."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,9 @@ from src.models.train_eligibility import (
     pair_interaction_features,
     weak_criterion_label,
 )
+from src.ranking.dataset import FEATURE_COLS, summarize_criteria
+from src.ranking.features import clinical_features
+from src.ranking.shap_explainer import compute_rank_contributions
 from src.retrieval.bm25_search import BM25Searcher
 from src.retrieval.dense import DenseSearcher, load_embeddings, make_encoder
 from src.retrieval.filters import eligible_mask, filter_ranking
@@ -42,17 +45,37 @@ CRITERIA_FILE = Path("data/processed/criteria.parquet")
 INDEX_FILE = Path("data/processed/trial_embeddings.npy")
 FT_RERANKER_DIR = Path("models/reranker-bge-ft")
 ELIGIBILITY_CKPT = Path("models/eligibility_classifier.pt")
+LTR_MODEL_FILE = Path("models/ltr_lambdamart.txt")
+
+# Transparent clinical compatibility guardrail weights blended with neural/LTR ranking
+# so incompatible settings, receptors, CNS requirements, or supportive-care studies
+# never outrank clinically compatible oncology trials.
+CLINICAL_COMPAT_WEIGHTS: dict[str, float] = {
+    "marker_matches": 0.18,
+    "setting_match": 0.12,
+    "marker_conflicts": -0.45,
+    "exc_marker_hits": -0.35,
+    "her2_low_conflict": -0.45,
+    "setting_conflict": -0.35,
+    "early_stage_conflict": -0.40,
+    "first_line_conflict": -0.30,
+    "brain_met_conflict": -0.45,
+    "supportive_care_mismatch": -0.50,
+}
 
 
 class TrialMatch(BaseModel):
-    """Ranked clinical trial candidate with optional criterion-level audit."""
+    """Ranked clinical trial candidate with SHAP attributions and optional criterion audit."""
 
     rank: int
     nct_id: str
     title: str
     phases: str
+    overall_status: str = ""
     conditions: str
     rerank_score: float
+    raw_rerank_score: float | None = None
+    shap_contributions: dict[str, float] = Field(default_factory=dict)
     assessment: TrialAssessment | None = None
     unsupported_claim_rate: float = 0.0
 
@@ -80,6 +103,27 @@ def _encode_batch(encoder, texts: list[str]) -> np.ndarray:
     else:
         vecs = encoder(texts)
     return np.asarray(vecs, dtype=np.float32)
+
+
+def _load_ltr_booster(model_path: Path = LTR_MODEL_FILE) -> Any | None:
+    if not model_path.exists():
+        return None
+    try:
+        import lightgbm as lgb
+
+        booster = lgb.Booster(model_file=str(model_path))
+        if booster.num_feature() != len(FEATURE_COLS):
+            logger.warning(
+                "LTR model feature count (%d) != expected (%d); ignoring %s",
+                booster.num_feature(),
+                len(FEATURE_COLS),
+                model_path,
+            )
+            return None
+        return booster
+    except (ImportError, OSError, RuntimeError, ValueError):
+        logger.warning("Failed to load LightGBM LTR model from %s", model_path, exc_info=True)
+        return None
 
 
 def make_calibrated_criterion_evaluator(
@@ -192,7 +236,6 @@ def make_calibrated_criterion_evaluator(
                     )
 
         verdicts = [v for v in verdict_slots if v is not None]
-
         verified, unsupported_rate = audit_trial_verdicts(verdicts, raw_trial_text)
         status = summarize_verdicts(verified)
         return TrialAssessment(nct_id=nct_id, status=status, verdicts=verified), unsupported_rate
@@ -201,7 +244,7 @@ def make_calibrated_criterion_evaluator(
 
 
 class ClinicalTrialNavigator:
-    """Production orchestrator combining retrieval, reranking, and calibrated auditing."""
+    """Production orchestrator combining retrieval, clinical-aware LTR/SHAP, and auditing."""
 
     def __init__(
         self,
@@ -212,12 +255,14 @@ class ClinicalTrialNavigator:
         scorer: Scorer,
         criterion_eval: CriterionEvaluator,
         artifacts_loaded: dict[str, bool],
+        ltr_model: Any | None = None,
     ) -> None:
         self.trials = trials.reset_index(drop=True)
         self.trial_lookup = self.trials.drop_duplicates("nct_id").set_index("nct_id")
         self.crit_by_trial = {
             str(nct): grp for nct, grp in criteria.groupby("nct_id", sort=False)
         }
+        self.criteria_summary = summarize_criteria(criteria) if not criteria.empty else {}
         self.texts = {
             str(n): trial_text(t, c, k)
             for n, t, c, k in zip(
@@ -231,7 +276,9 @@ class ClinicalTrialNavigator:
         self.dense = dense
         self.scorer = scorer
         self.criterion_eval = criterion_eval
-        self.artifacts_loaded = artifacts_loaded
+        self.ltr_model = ltr_model
+        self.artifacts_loaded = dict(artifacts_loaded)
+        self.artifacts_loaded.setdefault("ltr_lambdamart", ltr_model is not None)
 
     @classmethod
     def from_artifacts(
@@ -241,6 +288,7 @@ class ClinicalTrialNavigator:
         index_path: Path = INDEX_FILE,
         reranker_dir: Path = FT_RERANKER_DIR,
         eligibility_ckpt: Path = ELIGIBILITY_CKPT,
+        ltr_model_path: Path = LTR_MODEL_FILE,
     ) -> ClinicalTrialNavigator:
         """Load processed parquet tables, embeddings, and trained ML checkpoints."""
         from sentence_transformers import CrossEncoder
@@ -256,7 +304,12 @@ class ClinicalTrialNavigator:
             dense = DenseSearcher(trials, embeddings, encoder)
 
         reranker_model = str(reranker_dir) if reranker_dir.exists() else "BAAI/bge-reranker-base"
-        ce = CrossEncoder(reranker_model, device="cpu", max_length=MAX_LENGTH)
+        try:
+            ce = CrossEncoder(
+                reranker_model, device="cpu", max_length=MAX_LENGTH, local_files_only=True
+            )
+        except Exception:
+            ce = CrossEncoder(reranker_model, device="cpu", max_length=MAX_LENGTH)
         ce.model.float()
 
         def score_pairs(pairs: list[tuple[str, str]]) -> list[float]:
@@ -264,13 +317,121 @@ class ClinicalTrialNavigator:
             return [float(s) for s in preds]
 
         crit_eval, cal_loaded = make_calibrated_criterion_evaluator(encoder, eligibility_ckpt)
+        ltr_model = _load_ltr_booster(ltr_model_path)
         artifacts = {
             "dense_index": dense is not None,
             "reranker_finetuned": reranker_dir.exists(),
+            "ltr_lambdamart": ltr_model is not None,
             "eligibility_calibrated": cal_loaded,
             "lora_adapter": (DEFAULT_ADAPTER_DIR / "adapter_config.json").exists(),
         }
-        return cls(trials, criteria, bm25, dense, score_pairs, crit_eval, artifacts)
+        return cls(
+            trials,
+            criteria,
+            bm25,
+            dense,
+            score_pairs,
+            crit_eval,
+            artifacts,
+            ltr_model=ltr_model,
+        )
+
+    def _score_and_explain_pool(
+        self,
+        query: str,
+        pool: list[str],
+        bm25_scores: dict[str, float],
+        bm25_rr: dict[str, float],
+        dense_rr: dict[str, float],
+        hybrid_rr: dict[str, float],
+    ) -> list[tuple[str, float, float, dict[str, float]]]:
+        """Compute clinical-aware ranking scores and faithful per-trial feature attributions."""
+        if not pool:
+            return []
+
+        ce_scores = [float(s) for s in self.scorer([(query, self.texts[nct]) for nct in pool])]
+        feat_rows: list[dict[str, float]] = []
+        compat_deltas: list[dict[str, float]] = []
+
+        for nct_id, ce_score in zip(pool, ce_scores):
+            row = self.trial_lookup.loc[nct_id]
+            crit = self.criteria_summary.get(
+                nct_id, {"inc_text": "", "exc_text": "", "n_inc": 0, "n_exc": 0}
+            )
+            dom = clinical_features(
+                query=query,
+                title=str(row["title"] or ""),
+                inclusion_text=str(crit["inc_text"]),
+                exclusion_text=str(crit["exc_text"]),
+                phases=str(row["phases"] or ""),
+                n_inclusion=int(crit["n_inc"]),
+                n_exclusion=int(crit["n_exc"]),
+            )
+            rec: dict[str, float] = {
+                "bm25_score": float(bm25_scores.get(nct_id, 0.0)),
+                "bm25_rr": float(bm25_rr.get(nct_id, 0.0)),
+                "dense_rr": float(dense_rr.get(nct_id, 0.0)),
+                "hybrid_rr": float(hybrid_rr.get(nct_id, 0.0)),
+                "rerank_score": ce_score,
+                **dom,
+            }
+            feat_rows.append(rec)
+            deltas = {
+                k: round(rec[k] * w, 4)
+                for k, w in CLINICAL_COMPAT_WEIGHTS.items()
+                if rec.get(k, 0.0) != 0.0
+            }
+            compat_deltas.append(deltas)
+
+        feat_matrix = np.array(
+            [[row[col] for col in FEATURE_COLS] for row in feat_rows], dtype=float
+        )
+
+        ltr_tree_shaps: list[dict[str, float]] | None = None
+        ltr_scores: np.ndarray | None = None
+        if self.ltr_model is not None:
+            try:
+                raw_ltr = np.asarray(self.ltr_model.predict(feat_matrix), dtype=float)
+                ltr_scores = raw_ltr
+                ltr_tree_shaps = compute_rank_contributions(
+                    self.ltr_model, feat_matrix, FEATURE_COLS
+                )
+            except (RuntimeError, TypeError, ValueError):
+                logger.warning("LTR inference failed; falling back to CE + clinical guardrail", exc_info=True)
+                ltr_scores = None
+                ltr_tree_shaps = None
+
+        scored: list[tuple[str, float, float, dict[str, float]]] = []
+        for i, nct_id in enumerate(pool):
+            ce_score = ce_scores[i]
+            clinical_adj = sum(compat_deltas[i].values())
+            if ltr_scores is not None and ltr_tree_shaps is not None:
+                # Blend normalized LightGBM LTR signal + CrossEncoder + clinical guardrail
+                ltr_prob = float(1.0 / (1.0 + np.exp(-np.clip(ltr_scores[i], -20.0, 20.0))))
+                final_score = 0.55 * ce_score + 0.45 * ltr_prob + clinical_adj
+                combined_shap: dict[str, float] = {
+                    k: round(float(v), 4)
+                    for k, v in ltr_tree_shaps[i].items()
+                    if abs(float(v)) >= 1e-4
+                }
+                for feat_k, delta_v in compat_deltas[i].items():
+                    combined_shap[feat_k] = round(combined_shap.get(feat_k, 0.0) + delta_v, 4)
+                combined_shap.setdefault("rerank_score", round(ce_score, 4))
+            else:
+                final_score = ce_score + clinical_adj
+                combined_shap = {
+                    "rerank_score": round(ce_score, 4),
+                    "hybrid_rr": round(feat_rows[i]["hybrid_rr"], 4),
+                    **compat_deltas[i],
+                }
+            # Sort attributions by absolute impact descending for crisp SHAP drawer display
+            ordered_shap = dict(
+                sorted(combined_shap.items(), key=lambda kv: -abs(kv[1]))
+            )
+            scored.append((nct_id, final_score, ce_score, ordered_shap))
+
+        scored.sort(key=lambda item: (-item[1], -item[2]))
+        return scored
 
     def navigate(
         self,
@@ -290,12 +451,19 @@ class ClinicalTrialNavigator:
             profile = profile.model_copy(update={"sex": sex_override})
         t_parse = time.perf_counter()
 
-        bm25_ids = list(self.bm25.search(query, k=100)["nct_id"])
+        bm25_df = self.bm25.search(query, k=100)
+        bm25_ids = list(bm25_df["nct_id"])
+        bm25_scores = dict(zip(bm25_df["nct_id"], bm25_df["score"]))
+        bm25_rr = {nct: 1.0 / rank for rank, nct in enumerate(bm25_ids, start=1)}
+
+        dense_rr: dict[str, float] = {}
         if self.dense is not None:
             dense_ids = list(self.dense.search(query, k=100)["nct_id"])
+            dense_rr = {nct: 1.0 / rank for rank, nct in enumerate(dense_ids, start=1)}
             fused = reciprocal_rank_fusion([bm25_ids, dense_ids])[:100]
         else:
             fused = bm25_ids
+        hybrid_rr = {nct: 1.0 / rank for rank, nct in enumerate(fused, start=1)}
 
         if profile.age is not None or profile.sex is not None:
             age_val = profile.age if profile.age is not None else 50
@@ -308,16 +476,13 @@ class ClinicalTrialNavigator:
         t_retrieve = time.perf_counter()
 
         pool = candidates[:50]
-        if pool:
-            scores = self.scorer([(query, self.texts[nct]) for nct in pool])
-            order = sorted(range(len(pool)), key=lambda i: -scores[i])
-            ranked_pool = [(pool[i], float(scores[i])) for i in order]
-        else:
-            ranked_pool = []
+        ranked_pool = self._score_and_explain_pool(
+            query, pool, bm25_scores, bm25_rr, dense_rr, hybrid_rr
+        )
         t_rerank = time.perf_counter()
 
         results: list[TrialMatch] = []
-        for idx, (nct_id, score) in enumerate(ranked_pool[:top_k], start=1):
+        for idx, (nct_id, score, raw_ce, shap_map) in enumerate(ranked_pool[:top_k], start=1):
             row = self.trial_lookup.loc[nct_id]
             assessment: TrialAssessment | None = None
             unsupported_rate = 0.0
@@ -333,8 +498,11 @@ class ClinicalTrialNavigator:
                     nct_id=nct_id,
                     title=str(row["title"] or ""),
                     phases=str(row["phases"] or "NA"),
+                    overall_status=str(row["status"] or "") if "status" in row.index else "",
                     conditions=str(row["conditions"] or ""),
                     rerank_score=round(score, 4),
+                    raw_rerank_score=round(raw_ce, 4),
+                    shap_contributions=shap_map,
                     assessment=assessment,
                     unsupported_claim_rate=round(unsupported_rate, 4),
                 )

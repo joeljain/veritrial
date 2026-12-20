@@ -27,6 +27,7 @@ from src.retrieval.rerank import make_scorer, rerank, trial_text
 
 CRITERIA_FILE = Path("data/processed/criteria.parquet")
 RESULTS_OUT = Path("eval/ltr_results.json")
+LTR_MODEL_OUT = Path("models/ltr_lambdamart.txt")
 
 
 def fit_lambdarank(train_df: pd.DataFrame) -> lgb.LGBMRanker:
@@ -149,6 +150,9 @@ def main() -> None:
     print(summary.to_string(index=False, float_format="{:.3f}".format))
 
     full_model = fit_lambdarank(gold_feats)
+    LTR_MODEL_OUT.parent.mkdir(parents=True, exist_ok=True)
+    full_model.booster_.save_model(str(LTR_MODEL_OUT))
+    print(f"\nSaved LightGBM LambdaMART model to {LTR_MODEL_OUT}")
     shap_imp = compute_shap_importance(full_model, gold_feats[FEATURE_COLS])
     print("\nTop SHAP Feature Importances (mean |SHAP|):\n")
     for feat, val in list(shap_imp.items())[:8]:
