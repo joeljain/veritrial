@@ -45,13 +45,100 @@ _INJECTION_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"<\s*/?\s*system\s*>", re.IGNORECASE),
 ]
 
-# Basic PHI redaction patterns for safe logs and de-identified exports
-_PHI_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[REDACTED_SSN]"),
-    (re.compile(r"\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"), "[REDACTED_PHONE]"),
-    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
-    (re.compile(r"\b(?:MRN|Medical\s+Record\s+Number)\s*[:#]?\s*[A-Za-z0-9-]+\b", re.IGNORECASE), "MRN: [REDACTED_MRN]"),
+# Stop labels allow header-anchored redaction on both multiline and flattened PDF text
+_HEADER_STOP_LABELS = (
+    r"(?:Date\s+of\s+birth|Birth\s*Date|D\.?O\.?B\.?|MRN|Medical\s+Record\s+Number|"
+    r"Phone|Tel(?:ephone)?|Fax|Cell|Mobile|E-?mail|Address|Addr|"
+    r"Sex|Gender|Age|Patient\s+Identifiers?|Clinical\s+Summary|Chief\s+Complaint|"
+    r"History|Diagnosis|Treatment(?:\s+History)?|Performance(?:\s+Status)?|"
+    r"Lab(?:oratory)?(?:\s+Results)?|Other\s+History|Plan|Assessment|Allergies|"
+    r"Medications?|Oncology\s+Note|Clinic\s+Note|Progress\s+Note|SYNTHETIC\s+TEST|"
+    r"Demographics|Vitals|Past\s+Medical)"
+)
+
+# HIPAA Safe Harbor-oriented direct identifier rules: (category, pattern, replacement)
+# Order matters: run SSN/email/MRN before phone; run DOB before Name/Address.
+# Guards use (?![ \t]*\[REDACTED_[A-Z_]+\])(?=\S) so whitespace backtracking never breaks idempotency.
+_PHI_RULES: list[tuple[str, re.Pattern[str], str]] = [
+    ("ssn", re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[REDACTED_SSN]"),
+    (
+        "email",
+        re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+        "[REDACTED_EMAIL]",
+    ),
+    (
+        # Require explicit delimiter (:/#/=) OR whitespace/hyphen + >=1 digit so "mRNA" is never matched
+        "mrn",
+        re.compile(
+            r"\b(?:MRN|Medical\s+Record\s+Number)"
+            r"(?:[ \t]*[:#=][ \t]*(?![ \t]*\[REDACTED_[A-Z_]+\])[A-Za-z0-9-]+"
+            r"|[-\s]+(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]+)\b",
+            re.IGNORECASE,
+        ),
+        "MRN: [REDACTED_MRN]",
+    ),
+    (
+        "phone",
+        re.compile(
+            r"(\b(?:Phone|Tel(?:ephone)?|Fax|Cell|Mobile|Contact|Call)[ \t]*(?:[:#][ \t]*|at[ \t]+|[ \t]+))"
+            r"(?![ \t]*\[REDACTED_[A-Z_]+\])(?=\S)"
+            r"(?:\+?\d{1,3}[-.\s]?)?(?:\(\d{3}\)[-.\s]?|\d{3}[-.\s])?\d{3}[-.\s]\d{4}\b",
+            re.IGNORECASE,
+        ),
+        r"\g<1>[REDACTED_PHONE]",
+    ),
+    (
+        "phone",
+        re.compile(
+            r"(?<![\w-])(?:\+?\d{1,3}[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}\b"
+        ),
+        "[REDACTED_PHONE]",
+    ),
+    (
+        "dob",
+        re.compile(
+            r"(\b(?:Date\s+of\s+birth|Birth\s*Date|D\.?O\.?B\.?)[ \t]*[:#][ \t]*)"
+            r"(?![ \t]*\[REDACTED_[A-Z_]+\])(?=\S)"
+            r"(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}"
+            r"|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}[-/\s][A-Za-z]{3,9}[-/\s]\d{4})",
+            re.IGNORECASE,
+        ),
+        r"\g<1>[REDACTED_DOB]",
+    ),
+    (
+        "name",
+        re.compile(
+            r"(\b(?:(?:Patient|Subject|Client)\s+Name|Full\s+Name|"
+            r"(?<!Drug\s)(?<!Study\s)(?<!Trial\s)(?<!Agent\s)(?<!Gene\s)(?<!File\s)(?<!Site\s)(?<!Test\s)Name)"
+            r"[ \t]*[:#][ \t]*)"
+            r"(?![ \t]*\[REDACTED_[A-Z_]+\])(?=\S)"
+            rf"([^\r\n]+?)(?=[,;\s]+{_HEADER_STOP_LABELS}\b\s*:?|\s*\r?\n|\s*$)",
+            re.IGNORECASE,
+        ),
+        r"\g<1>[REDACTED_NAME]",
+    ),
+    (
+        "address",
+        re.compile(
+            r"(\b(?:Street\s+Address|Home\s+Address|Mailing\s+Address|Residential\s+Address|"
+            r"(?<!Email\s)(?<!E-mail\s)(?<!IP\s)(?<!Web\s)(?<!URL\s)(?<!MAC\s)(?:Address|Addr))"
+            r"[ \t]*[:#][ \t]*)"
+            r"(?![ \t]*\[REDACTED_[A-Z_]+\])(?=\S)"
+            rf"([^\r\n]+?)(?=[,;\s]+{_HEADER_STOP_LABELS}\b\s*:?|\s*\r?\n|\s*$)",
+            re.IGNORECASE,
+        ),
+        r"\g<1>[REDACTED_ADDRESS]",
+    ),
 ]
+
+_PHI_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (pat, replacement) for _, pat, replacement in _PHI_RULES
+]
+
+_STREET_LEAK_RE = re.compile(
+    r"\b\d{1,5}\s+(?:[A-Z][A-Za-z0-9.]+\s+){1,3}"
+    r"(?:Street|Avenue|Road|Boulevard|Drive|Lane|Court|Parkway)\b"
+)
 
 
 def detect_prompt_injection(text: str) -> list[str]:
@@ -73,12 +160,38 @@ def sanitize_clinical_input(text: str) -> tuple[str, list[str]]:
     return cleaned.strip(), hits
 
 
-def redact_phi(text: str) -> str:
-    """Redact common direct PHI identifiers (SSN, phone, email, MRN) from text."""
+def redact_phi_with_manifest(text: str) -> tuple[str, dict[str, int]]:
+    """Redact Safe Harbor-oriented direct PHI identifiers and return (redacted_text, category_counts)."""
+    if not text:
+        return "", {}
     out = text
-    for pat, replacement in _PHI_PATTERNS:
-        out = pat.sub(replacement, out)
-    return out
+    counts: dict[str, int] = {}
+    for category, pat, replacement in _PHI_RULES:
+        out, n = pat.subn(replacement, out)
+        if n:
+            counts[category] = counts.get(category, 0) + n
+    return out, counts
+
+
+def scan_phi_leaks(text: str) -> list[str]:
+    """Return PHI category names still detected in text (never returns raw PHI values)."""
+    if not text:
+        return []
+    leaks: list[str] = []
+    seen: set[str] = set()
+    for category, pat, _ in _PHI_RULES:
+        if category not in seen and pat.search(text):
+            leaks.append(category)
+            seen.add(category)
+    if "street_address" not in seen and _STREET_LEAK_RE.search(text):
+        leaks.append("street_address")
+    return leaks
+
+
+def redact_phi(text: str) -> str:
+    """Redact common direct PHI identifiers (SSN, phone, email, MRN, name, DOB, address) from text."""
+    redacted, _ = redact_phi_with_manifest(text)
+    return redacted
 
 
 def verify_role(
