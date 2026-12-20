@@ -22,7 +22,13 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
 }) => {
   const [phaseFilter, setPhaseFilter] = useState<string>("ALL");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [activeTrial, setActiveTrial] = useState<TrialMatch | null>(null);
+  const [activeTrialId, setActiveTrialId] = useState<string | null>(null);
+  const activeTrial = useMemo(
+    () => results.find((t) => t.nct_id === activeTrialId) ?? null,
+    [results, activeTrialId],
+  );
+  const setActiveTrial = (trial: TrialMatch | null) =>
+    setActiveTrialId(trial ? trial.nct_id : null);
   const [reviewerName, setReviewerName] = useState<string>("Dr. Clinician");
   const [overrideNote, setOverrideNote] = useState<string>("Verified against chart");
 
@@ -185,6 +191,11 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
             </div>
           )}
 
+          {(activeTrial.assessment?.verdicts ?? []).length === 0 && (
+            <p className="muted">
+              Criterion-level eligibility audit is only generated for the top 5 ranked trials.
+            </p>
+          )}
           {(activeTrial.assessment?.verdicts ?? []).map((v) => (
             <div key={v.criterion_id} className="criterion-row">
               <div>
