@@ -43,6 +43,7 @@ export const App: React.FC = () => {
   const [caseDetail, setCaseDetail] = useState<CaseDetail | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
 
   const cfg = { baseUrl, apiKey };
 
@@ -113,16 +114,28 @@ export const App: React.FC = () => {
     setErrorMsg(null);
     try {
       await submitCriterionOverride(cfg, params);
+      setResults((prev) =>
+        prev.map((trial) =>
+          trial.nct_id !== params.nct_id || !trial.assessment
+            ? trial
+            : {
+                ...trial,
+                assessment: {
+                  ...trial.assessment,
+                  verdicts: trial.assessment.verdicts.map((v) =>
+                    v.criterion_id === params.criterion_id
+                      ? {
+                          ...v,
+                          verdict: params.verdict,
+                          reason: `Override by ${params.overridden_by}: ${params.override_note}`,
+                        }
+                      : v,
+                  ),
+                },
+              },
+        ),
+      );
       if (caseId) {
-        const refreshed = await runNavigation(
-          cfg,
-          mergedPreview || clinicalNote,
-          10,
-          5,
-          caseId,
-          profile,
-        );
-        setResults(refreshed.results);
         await syncCase(caseId);
       }
     } catch (err) {
@@ -136,25 +149,51 @@ export const App: React.FC = () => {
     <div className="app-shell">
       <header className="topbar">
         <div>
-          <h1>ClinicalTrial Navigator Workbench</h1>
+          <h1>VeriTrial — Clinical Trial Eligibility & Audit Workbench</h1>
           <p className="muted">
-            Decision-support audit workspace — human clinician review required; UNKNOWN is never
-            promoted to MET.
+            Clinical decision-support workspace with calibrated abstention and human-in-the-loop auditing.
           </p>
         </div>
-        <div className="conn-inputs">
-          <input
-            type="text"
-            placeholder="API Base URL"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="X-API-Key (optional)"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
+        <div className="settings-wrapper">
+          <button
+            type="button"
+            className="settings-btn"
+            onClick={() => setSettingsOpen((prev) => !prev)}
+          >
+            ⚙ Settings
+          </button>
+          {settingsOpen && (
+            <div className="settings-popover">
+              <div className="settings-popover-header">
+                <strong>Connection Settings</strong>
+                <button
+                  type="button"
+                  className="settings-close"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <label>
+                <span>Backend API URL</span>
+                <input
+                  type="text"
+                  placeholder="API Base URL"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                />
+              </label>
+              <label>
+                <span>X-API-Key (optional)</span>
+                <input
+                  type="password"
+                  placeholder="Enter API key"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
         </div>
       </header>
 
