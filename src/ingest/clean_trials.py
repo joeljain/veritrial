@@ -16,10 +16,87 @@ TRIALS_OUT = Path("data/processed/trials.parquet")
 CRITERIA_OUT = Path("data/processed/criteria.parquet")
 
 HEADING = re.compile(
-    r"^(?:key\s+|main\s+)?(inclusion|exclusion)\s+criteria\s*:?$", re.IGNORECASE
+    r"^(?:\d+(?:\.\d+)*[.)]?\s+|[A-Z][.)]\s+)?"
+    r"(?:key\s+|main\s+|general\s+|core\s+|study\s+|primary\s+)?"
+    r"(inclusion|exclusion)\s+criteria"
+    r"(?:\s+(?:for|in)\s+[^:.?!;]{1,60}?)?"
+    r"(?:\s*\([^)]{1,40}\))?"
+    r"(?:\s*(:)\s*(.*)|\s+(.*)|\s*$)",
+    re.IGNORECASE,
 )
+_BOILERPLATE_INTRO = re.compile(
+    r"^(?:(?:all|any|each|none)\s+of\b|"
+    r"(?:the\s+)?following\b|"
+    r"(?:patients?|subjects?|participants?|women|men|individuals?|candidates?)\s+"
+    r"(?:must|should|are\s+eligible|meeting|with\s+any\s+of|who\s+meet)\b|"
+    r"must\s+meet\b|to\s+be\s+eligible\b|note\s*:)",
+    re.IGNORECASE,
+)
+_PHASE_DIVIDER = r"(?:[A-Z][A-Z0-9/-]*\s+){1,3}PHASE\s*_{3,}(?:[\s_]*L{3,}[LI\s_]*)?"
+_GENERIC_DIVIDER = r"(?:_{4,}(?:[\s_]*L{3,}[LI\s_]*)?|[=]{4,}|[-]{6,}|~{4,})"
+_DIVIDER_ONLY = re.compile(rf"^(?:{_PHASE_DIVIDER}|{_GENERIC_DIVIDER})\s*$")
+_TRAILING_DIVIDER = re.compile(rf"(?:\s+{_PHASE_DIVIDER}|\s+{_GENERIC_DIVIDER})\s*$")
+_STRAY_DIVIDER_GLYPHS = re.compile(r"(?:^|\s)[L]{6,}[LI]*(?=\s|$)")
+
+_LIGATURES = {
+    "\ufb00": "ff",
+    "\ufb01": "fi",
+    "\ufb02": "fl",
+    "\ufb03": "ffi",
+    "\ufb04": "ffl",
+    "\u00a0": " ",
+    "\u200b": "",
+    "\ufeff": "",
+}
+
 BULLET = re.compile(r"^(?:\d+[.)]|[-*•])\s+")
 PER_YEAR = {"year": 1, "month": 12, "week": 52, "day": 365}
+
+
+def sanitize_criterion_text(text: str | None) -> str:
+    """Repair ligatures/markdown escapes and strip decorative phase-divider banners."""
+    if not text:
+        return ""
+    cleaned = text
+    for src, dst in _LIGATURES.items():
+        cleaned = cleaned.replace(src, dst)
+    cleaned = (
+        cleaned.replace("\\>/=", ">=")
+        .replace("\\>=", ">=")
+        .replace("\\<=", "<=")
+        .replace("\\>", ">")
+        .replace("\\<", "<")
+        .replace("\\_", "_")
+        .replace("\\.", ".")
+    )
+    cleaned = re.sub(r"\\([()\[\]])", r"\1", cleaned)
+    cleaned = cleaned.strip()
+    if not cleaned or _DIVIDER_ONLY.match(cleaned):
+        return ""
+    cleaned = _TRAILING_DIVIDER.sub("", cleaned)
+    cleaned = _STRAY_DIVIDER_GLYPHS.sub(" ", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+    if _DIVIDER_ONLY.match(cleaned):
+        return ""
+    return cleaned
+
+
+def _parse_heading(line: str) -> tuple[str, str] | None:
+    """Return (kind, remainder_text) if line is an inclusion/exclusion heading."""
+    match = HEADING.match(line)
+    if not match:
+        return None
+    kind = match.group(1).lower()
+    has_colon = match.group(2) is not None
+    remainder = (match.group(3) if has_colon else match.group(4)) or ""
+    remainder = remainder.strip()
+    if not remainder:
+        return kind, ""
+    if _BOILERPLATE_INTRO.match(remainder):
+        return kind, ""
+    if has_colon:
+        return kind, remainder
+    return None
 
 
 def parse_age(value: str | None) -> float | None:
@@ -33,22 +110,32 @@ def parse_age(value: str | None) -> float | None:
 
 
 def split_criteria(text: str | None) -> list[dict]:
-    """Split eligibility text into one record per criterion line."""
+    """Split eligibility text into sanitized records with inclusion/exclusion polarity."""
     if not text:
         return []
     rows: list[dict] = []
     kind = "unknown"
     current: dict | None = None
     for raw_line in text.splitlines():
-        line = raw_line.strip()
+        line = sanitize_criterion_text(raw_line)
         if not line:
+            # Break continuation so headers/dividers do not merge into the prior bullet
+            if raw_line.strip():
+                current = None
             continue
-        heading = HEADING.match(line)
-        if heading:
-            kind = heading.group(1).lower()
-            current = None
+        heading = _parse_heading(line)
+        if heading is not None:
+            kind, remainder = heading
+            if remainder:
+                current = {"kind": kind, "text": remainder}
+                rows.append(current)
+            else:
+                current = None
         elif BULLET.match(line):
-            current = {"kind": kind, "text": BULLET.sub("", line).strip()}
+            item_text = BULLET.sub("", line).strip()
+            if not item_text:
+                continue
+            current = {"kind": kind, "text": item_text}
             rows.append(current)
         elif current is not None:
             current["text"] += " " + line  # a wrapped continuation line
