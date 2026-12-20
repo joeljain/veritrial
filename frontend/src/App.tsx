@@ -16,6 +16,9 @@ import type {
   VerdictValue,
 } from "./types";
 
+const DEFAULT_CLINICAL_NOTE =
+  "54-year-old woman with metastatic HER2-positive breast cancer after 1 prior line of therapy, ECOG 1.";
+
 const EMPTY_PROFILE: PatientProfile = {
   age: null,
   sex: null,
@@ -33,9 +36,7 @@ export const App: React.FC = () => {
   const [caseId, setCaseId] = useState<string>("");
   const [auditId, setAuditId] = useState<string | undefined>(undefined);
   const [files, setFiles] = useState<File[]>([]);
-  const [clinicalNote, setClinicalNote] = useState<string>(
-    "54-year-old woman with metastatic HER2-positive breast cancer after 1 prior line of therapy, ECOG 1.",
-  );
+  const [clinicalNote, setClinicalNote] = useState<string>(DEFAULT_CLINICAL_NOTE);
   const [mergedPreview, setMergedPreview] = useState<string>("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [profile, setProfile] = useState<PatientProfile>(EMPTY_PROFILE);
@@ -52,6 +53,39 @@ export const App: React.FC = () => {
     if (!id) return;
     const detail = await fetchCaseDetail(cfg, id);
     setCaseDetail(detail);
+  };
+
+  const handleFilesChange = async (nextFiles: File[]) => {
+    const nextNote =
+      nextFiles.length > 0 && clinicalNote === DEFAULT_CLINICAL_NOTE
+        ? ""
+        : clinicalNote;
+    setFiles(nextFiles);
+    setCaseId("");
+    setAuditId(undefined);
+    setProfile(EMPTY_PROFILE);
+    setResults([]);
+    setMergedPreview("");
+    setWarnings([]);
+    setCaseDetail(null);
+    setErrorMsg(null);
+    setClinicalNote(nextNote);
+
+    if (nextFiles.length === 0) return;
+
+    setBusy(true);
+    try {
+      const res = await intakeClinicalBundle(cfg, nextFiles, nextNote, undefined);
+      setCaseId(res.case_id);
+      setMergedPreview(res.merged_text);
+      setWarnings(res.warnings);
+      setProfile(res.patient_profile);
+      await syncCase(res.case_id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleIntake = async () => {
@@ -202,7 +236,7 @@ export const App: React.FC = () => {
       <main className="layout-grid">
         <IntakeAndProfilePanel
           files={files}
-          onFilesChange={setFiles}
+          onFilesChange={(nextFiles) => void handleFilesChange(nextFiles)}
           clinicalNote={clinicalNote}
           onClinicalNoteChange={setClinicalNote}
           mergedPreview={mergedPreview}
@@ -217,6 +251,7 @@ export const App: React.FC = () => {
         <TrialComparisonAndDrawer
           results={results}
           auditId={auditId}
+          busy={busy}
           onOverrideCriterion={handleOverride}
         />
 

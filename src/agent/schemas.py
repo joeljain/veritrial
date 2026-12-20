@@ -26,6 +26,8 @@ class PatientProfile(BaseModel):
 
     age: int | None = None
     sex: Literal["FEMALE", "MALE", "ALL"] | None = None
+    diagnosis: str | None = None
+    stage: str | None = None
     setting: Literal["neoadjuvant", "adjuvant", "metastatic", "unknown"] = "unknown"
     biomarkers: dict[str, str] = Field(default_factory=dict)
     prior_lines: int | None = None

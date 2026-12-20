@@ -159,7 +159,7 @@ export const IntakeAndProfilePanel: React.FC<Props> = ({
           Stage / Setting
           <input
             type="text"
-            value={profile.stage ?? ""}
+            value={profile.stage ?? (profile.setting && profile.setting !== "unknown" ? profile.setting : "")}
             onChange={(e) =>
               onProfileChange({ ...profile, stage: e.target.value || null })
             }

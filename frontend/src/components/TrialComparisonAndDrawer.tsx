@@ -5,6 +5,7 @@ import type { CriterionVerdict, TrialMatch, VerdictValue } from "../types";
 interface Props {
   results: TrialMatch[];
   auditId?: string;
+  busy?: boolean;
   onOverrideCriterion: (params: {
     audit_id: string;
     nct_id: string;
@@ -15,9 +16,45 @@ interface Props {
   }) => Promise<void>;
 }
 
+const BASE_PHASE_OPTIONS: readonly string[] = ["PHASE1", "PHASE2", "PHASE3", "PHASE4", "NA"];
+
+const getPhaseTokens = (t: TrialMatch): string[] => {
+  const source =
+    Array.isArray(t.phases) && t.phases.length > 0
+      ? t.phases
+      : typeof t.phases === "string" && t.phases.trim()
+        ? t.phases.split(/[,;/]+/)
+        : typeof t.phase === "string" && t.phase.trim()
+          ? t.phase.split(/[,;/]+/)
+          : [];
+  const normalized = source
+    .map((p) => p.trim().toUpperCase().replace(/\s+/g, ""))
+    .map((p) =>
+      p === "N/A" || p === "NA" || p === "NONE" || p === "NOT_APPLICABLE" || p === "NOTAPPLICABLE"
+        ? "NA"
+        : p,
+    )
+    .filter(Boolean);
+  return normalized.length > 0 ? Array.from(new Set(normalized)) : ["NA"];
+};
+
+const formatPhaseLabel = (t: TrialMatch): string => {
+  if (Array.isArray(t.phases) && t.phases.length > 0) {
+    return t.phases.join(", ");
+  }
+  if (typeof t.phases === "string" && t.phases.trim()) {
+    return t.phases;
+  }
+  if (typeof t.phase === "string" && t.phase.trim()) {
+    return t.phase;
+  }
+  return "N/A";
+};
+
 export const TrialComparisonAndDrawer: React.FC<Props> = ({
   results,
   auditId,
+  busy = false,
   onOverrideCriterion,
 }) => {
   const [phaseFilter, setPhaseFilter] = useState<string>("ALL");
@@ -32,13 +69,26 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
   const [reviewerName, setReviewerName] = useState<string>("Dr. Clinician");
   const [overrideNote, setOverrideNote] = useState<string>("Verified against chart");
 
-  const filtered = useMemo(() => {
-    return results.filter((t) => {
-      if (phaseFilter !== "ALL" && (t.phase ?? "").toUpperCase() !== phaseFilter) {
-        return false;
+  const phaseCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: results.length };
+    for (const t of results) {
+      for (const token of getPhaseTokens(t)) {
+        counts[token] = (counts[token] ?? 0) + 1;
       }
-      return true;
-    });
+    }
+    return counts;
+  }, [results]);
+
+  const phaseSelectOptions = useMemo(() => {
+    const extras = Object.keys(phaseCounts).filter(
+      (k) => k !== "ALL" && !BASE_PHASE_OPTIONS.includes(k),
+    );
+    return [...BASE_PHASE_OPTIONS, ...extras.sort()];
+  }, [phaseCounts]);
+
+  const filtered = useMemo(() => {
+    if (phaseFilter === "ALL") return results;
+    return results.filter((t) => getPhaseTokens(t).includes(phaseFilter));
   }, [results, phaseFilter]);
 
   const toggleCompare = (nctId: string) => {
@@ -73,14 +123,20 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
       <div className="panel-header">
         <h2>2. Trial Candidates, Side-by-Side Comparison & SHAP Inspector</h2>
         <select value={phaseFilter} onChange={(e) => setPhaseFilter(e.target.value)}>
-          <option value="ALL">All Phases</option>
-          <option value="PHASE1">PHASE1</option>
-          <option value="PHASE2">PHASE2</option>
-          <option value="PHASE3">PHASE3</option>
+          <option value="ALL">All Phases ({phaseCounts.ALL ?? 0})</option>
+          {phaseSelectOptions.map((phase) => (
+            <option key={phase} value={phase}>
+              {phase} ({phaseCounts[phase] ?? 0})
+            </option>
+          ))}
         </select>
       </div>
 
-      {filtered.length === 0 ? (
+      {busy ? (
+        <p className="muted">
+          Retrieving &amp; auditing candidate trials (embeddings, eligibility verdicts, and SHAP)…
+        </p>
+      ) : filtered.length === 0 ? (
         <p className="muted">No candidate trials match the current filter.</p>
       ) : (
         <div className="trial-list">
@@ -94,7 +150,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
                 <div>
                   <strong>{t.nct_id}</strong> — {title}
                   <div className="muted">
-                    Phase: {Array.isArray(t.phases) ? t.phases.join(", ") : (t.phases ?? t.phase ?? "N/A")} · Status: {t.overall_status ?? t.assessment?.status ?? "N/A"} <span aria-hidden="true">|</span> Score: {typeof t.rerank_score === "number" ? t.rerank_score.toFixed(4) : (typeof t.score === "number" ? t.score.toFixed(3) : "-")} · MET: {metCount} ·
+                    Phase: {formatPhaseLabel(t)} · Status: {t.overall_status ?? t.assessment?.status ?? "N/A"} <span aria-hidden="true">|</span> Score: {typeof t.rerank_score === "number" ? t.rerank_score.toFixed(4) : (typeof t.score === "number" ? t.score.toFixed(3) : "-")} · MET: {metCount} ·
                     UNKNOWN: {unkCount}
                   </div>
                 </div>
@@ -135,7 +191,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
                 <td>Phase / Status</td>
                 {comparedTrials.map((ct) => (
                   <td key={ct.nct_id}>
-                    {ct.phase ?? "-"} / {ct.overall_status ?? "-"}
+                    {formatPhaseLabel(ct)} / {ct.overall_status ?? ct.assessment?.status ?? "N/A"}
                   </td>
                 ))}
               </tr>

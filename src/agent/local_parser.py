@@ -210,7 +210,45 @@ def parse_patient_deterministic(query: str, source_doc: str = "inline_note") -> 
         ecog=ecog,
         comorbidities=comorbidities,
     )
-    return enrich_profile_diagnostics(base, clean, source_doc=source_doc)
+    return _populate_diagnosis_and_stage(enrich_profile_diagnostics(base, clean, source_doc=source_doc), clean)
+
+
+
+def _populate_diagnosis_and_stage(profile: PatientProfile, text: str) -> PatientProfile:
+    import re
+
+    normalized = re.sub(r"\s+", " ", text or "")
+    if not profile.diagnosis:
+        diag_match = re.search(
+            r"\b("
+            r"triple[-\s]negative breast cancer|"
+            r"her2[-\s]positive(?:,\s*er[-\s](?:positive|negative))?(?:,\s*pr[-\s](?:positive|negative))?\s+breast cancer|"
+            r"breast cancer|"
+            r"non[-\s]small cell lung cancer|small cell lung cancer|nsclc|sclc|lung cancer|"
+            r"colorectal cancer|colon cancer|rectal cancer|"
+            r"ovarian cancer|prostate cancer|pancreatic cancer|"
+            r"melanoma|glioblastoma|hepatocellular carcinoma|renal cell carcinoma|"
+            r"bladder cancer|gastric cancer|endometrial cancer|cervical cancer|"
+            r"leukemia|lymphoma|multiple myeloma|sarcoma"
+            r")\b",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        if diag_match:
+            profile.diagnosis = diag_match.group(1).strip()
+
+    if not profile.stage:
+        stage_match = re.search(
+            r"\b(stage\s+(?:I{1,3}V?|[1-4])[A-C]?)\b",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        if stage_match:
+            profile.stage = stage_match.group(1).strip()
+        elif profile.setting and profile.setting != "unknown":
+            profile.stage = profile.setting.capitalize()
+
+    return profile
 
 
 def parse_patient_local(
@@ -248,7 +286,7 @@ def parse_patient_local(
             end = generated.rfind("}")
             if start != -1 and end > start:
                 parsed = PatientProfile.model_validate_json(generated[start : end + 1])
-                return enrich_profile_diagnostics(parsed, clean, source_doc=source_doc)
+                return _populate_diagnosis_and_stage(enrich_profile_diagnostics(parsed, clean, source_doc=source_doc), clean)
         except (OSError, RuntimeError, ValueError):
             logger.warning(
                 "Local LoRA adapter failed; falling back to deterministic parser",
