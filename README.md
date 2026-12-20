@@ -1,61 +1,83 @@
-# VeriTrial
+# VeriTrial — Explainable Clinical Trial Matching & Eligibility Audit Engine
 
-Clinical trial eligibility, ranking, abstention, and audit OS built with FastAPI, SQLite, LightGBM/SHAP, React/TypeScript, Docker Compose, and GitHub Actions CI.
+> **Clinical decision-support workspace with calibrated abstention and human-in-the-loop auditing.**
 
-## Highlights
+VeriTrial is an end-to-end oncology clinical trial matching and eligibility audit platform. It ingests unstructured patient documents, extracts structured clinical profiles, ranks candidate trials with **LightGBM LambdaRank**, explains rankings via **SHAP feature attributions**, audits individual inclusion/exclusion criteria with **temperature-scaled probability calibration**, and persists human clinician overrides into **PHI-redacted** audit reports.
 
-- **Eligibility & Abstention:** `MET`, `NOT_MET`, and `UNKNOWN` verdicts with grounded evidence quotes and PHI redaction before export.
-- **Ranking & Explainability:** Retrieval + LightGBM learning-to-rank with SHAP feature contributions.
-- **Auditability & Exports:** `CaseAuditStore` persistence, deduplicated reviewer overrides, and JSON/CSV/PDF report parity.
-- **Isolated Research Sidecar:** Computer vision / imaging logic stays isolated in `src/vision/imaging_sidecar.py`.
+---
 
-## Baseline Benchmark (`veritrial-baseline`, `top_k=10`)
+## Key Capabilities
 
-```bash
-mkdir -p artifacts
-.venv/bin/python -m src.eval.cli \
-  --run-name veritrial-baseline \
-  --top-k 10 \
-  --export-jsonl artifacts/overrides_eval.jsonl
+* **Multi-File Clinical Intake & Deduplication:** Ingests PDF, DOCX, TXT, CSV, XLSX, JSON, and image files alongside free-text clinical notes. Automatically detects and skips duplicate uploads while flagging missing clinical fields.
+* **Learning-to-Rank & Explainability:** Ranks oncology trials using **LightGBM LambdaRank** and surfaces per-trial **SHAP** feature attributions so reviewers can inspect why a trial was ranked high or low.
+* **Calibrated Eligibility Auditing & Strict Abstention:** Evaluates inclusion/exclusion criteria with temperature-scaled confidence scores (`T=1.48`) and exact evidence quotes. Missing or unverified facts remain `UNKNOWN` and are never silently promoted to `MET`.
+* **Human-in-the-Loop (HITL) Overrides:** Clinicians can override any criterion verdict (`MET`, `NOT_MET`, `UNKNOWN`) with reviewer attribution and rationale, updating both the active UI and the persisted case audit log in real time.
+* **Side-by-Side Comparison & PHI-Safe Exports:** Compare multiple trials side by side and export complete case audits as **JSON**, **CSV**, or **PDF** with automated PHI redaction (`[REDACTED_EMAIL]`, `[REDACTED_PHONE]`, `[REDACTED_MRN]`).
+
+---
+
+## System Architecture
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                React + TypeScript Workbench                 │
+│  Intake & Profile │ Trial Ranking & SHAP │ Audit & Exports  │
+└─────────────────────────────┬───────────────────────────────┘
+                              │ REST API (JSON / Multipart)
+┌─────────────────────────────▼───────────────────────────────┐
+│                      FastAPI Backend                        │
+│  • Document Ingestion & Deduplication                       │
+│  • Structured Clinical Profile Extraction                   │
+│  • LightGBM LambdaRank + SHAP Explainer                     │
+│  • Calibrated Criterion Auditor (Strict UNKNOWN Guardrail)  │
+│  • Override Persistence & PHI-Redacted Export Engine        │
+└─────────────────────────────┬───────────────────────────────┘
+                              │
+             ┌────────────────┴────────────────┐
+             ▼                                 ▼
+   Case & Audit Store                    MLflow Tracking
+ (Overrides, Docs, Reports)          (Eval Metrics & Runs)
 ```
 
-| Metric | Value |
+---
+
+## Tech Stack
+
+| Layer | Technologies |
 | :--- | :--- |
-| Recall@10 | `1.0` |
-| MRR | `1.0` |
-| nDCG@10 | `0.8886` |
-| Criterion F1 | `0.8571` |
-| Selective Coverage | `0.75` |
-| Selective Accuracy | `1.0` |
-| ECE | `0.25` |
-| Brier Score | `0.128` |
-| OCR CER / WER | `0.0` / `0.0` |
-| Citation Accuracy | `1.0` |
-| Exported Overrides | `9` (`artifacts/overrides_eval.jsonl`) |
+| **Backend & API** | Python, FastAPI, Uvicorn, Pydantic |
+| **Machine Learning** | LightGBM (LambdaRank), SHAP, Temperature Scaling Calibration, MLflow |
+| **Frontend** | React, TypeScript, Vite |
+| **Testing & Quality** | Pytest (86 end-to-end & unit tests) |
+| **Safety & Compliance** | Automated PHI Redaction, Strict Abstention Guardrails, Persistent Audit Trails |
 
-## Verification
+---
 
+## Quick Start
+
+### 1. Backend Setup
 ```bash
-.venv/bin/python -m pytest -q
-docker compose config --quiet
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 ```
 
-- **Test Suite:** `80 passed`
-- **Compose Config:** Validated via `docker compose config --quiet`
-- **CI:** `.github/workflows/ci.yml`
+### 2. Frontend Setup
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173`. Connection settings (`Backend API URL` and optional `X-API-Key`) are configurable via the **⚙ Settings** popover in the top-right header.
 
-## Architecture & MLOps Loop
-
-```mermaid
-flowchart LR
-    A[Trial Corpus] --> B[FastAPI Retrieval] --> C[LightGBM + SHAP] --> D[Calibration & Abstention] --> E[CI & PHI Gate]
+### 3. Run Tests
+```bash
+.venv/bin/pytest -q
 ```
 
-## Calibration & MLOps Gates
-- Calibration: `src/eval/calibration.py`
-- Override export: `scripts/retrain_from_overrides.py` (9 -> 5 unique)
-- CI gate: `scripts/check_regression_gate.py`
+---
 
-## Pair Generation & Retraining Audit
-- `scripts/build_reranker_pairs.py` builds `807` query-trial rows across `120` queries (`243` rows flagged with `is_hard_negative_override == 1.0` from `artifacts/hard_negatives.jsonl`).
-- `scripts/retrain_lambdarank_real.py` runs a group-split LambdaRank check (`96` train / `24` val queries); `artifacts/` is gitignored, and the current audit records `delta_val: 0.0` (unverified lift until override feature hydration changes the split).
+## Safety & Clinical Disclaimer
+
+VeriTrial is a **clinical decision-support and audit prototype**, not a certified medical device. All automated eligibility verdicts require human clinician verification, and unverified criteria strictly abstain as `UNKNOWN` until explicitly overridden by a reviewer.
