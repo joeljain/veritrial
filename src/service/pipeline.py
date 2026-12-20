@@ -408,7 +408,7 @@ class ClinicalTrialNavigator:
             if ltr_scores is not None and ltr_tree_shaps is not None:
                 # Blend normalized LightGBM LTR signal + CrossEncoder + clinical guardrail
                 ltr_prob = float(1.0 / (1.0 + np.exp(-np.clip(ltr_scores[i], -20.0, 20.0))))
-                final_score = 0.55 * ce_score + 0.45 * ltr_prob + clinical_adj
+                final_score = 0.80 * ce_score + 0.20 * ltr_prob + clinical_adj
                 combined_shap: dict[str, float] = {
                     k: round(float(v), 4)
                     for k, v in ltr_tree_shaps[i].items()

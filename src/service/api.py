@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -38,13 +41,32 @@ from src.service.pipeline import ClinicalTrialNavigator, NavigationResponse
 from src.service.security import Role, sanitize_clinical_input, verify_role
 from src.service.store import CaseAuditStore
 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Optionally preload retrieval/LTR/eligibility artifacts at boot to avoid first-request lag."""
+    if (
+        os.environ.get("VERITRIAL_PRELOAD", "0") == "1"
+        and not os.environ.get("PYTEST_CURRENT_TEST")
+        and get_navigator not in _app.dependency_overrides
+    ):
+        logger.info("Preloading VeriTrial models and trial indices during startup...")
+        get_store()
+        get_navigator()
+        logger.info("VeriTrial preload complete.")
+    yield
+
+
 app = FastAPI(
-    title="ClinicalTrial Navigator API",
-    version="0.4.1",
+    title="VeriTrial · ClinicalTrial Navigator API",
+    version="0.5.0",
     description=(
-        "Hybrid clinical trial retrieval, neural reranking, "
-        "and calibrated eligibility auditing."
+        "Hybrid clinical trial retrieval, clinical-aware LTR/SHAP reranking, "
+        "and neurosymbolic calibrated eligibility auditing."
     ),
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -135,7 +157,7 @@ DASHBOARD_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ClinicalTrial Navigator</title>
+  <title>VeriTrial — ClinicalTrial Navigator</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 2rem; max-width: 960px; color: #111827; }
     textarea { width: 100%; height: 96px; padding: 0.75rem; font-size: 0.95rem; }
@@ -146,7 +168,7 @@ DASHBOARD_HTML = """<!doctype html>
   </style>
 </head>
 <body>
-  <h1>ClinicalTrial Navigator</h1>
+  <h1>VeriTrial · ClinicalTrial Navigator</h1>
   <p>Enter a patient clinical summary to retrieve candidate trials and audit eligibility criteria.</p>
   <textarea id="q">54-year-old woman with metastatic HER2-positive breast cancer after 1 prior line of therapy, ECOG 1.</textarea><br/>
   <button onclick="runNav()">Run Navigation</button>

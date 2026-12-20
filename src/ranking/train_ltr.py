@@ -37,7 +37,7 @@ def fit_lambdarank(train_df: pd.DataFrame) -> lgb.LGBMRanker:
     model = lgb.LGBMRanker(
         objective="lambdarank",
         metric="ndcg",
-        ndcg_eval_at=[10],
+        eval_at=[10],
         n_estimators=40,
         learning_rate=0.05,
         num_leaves=7,

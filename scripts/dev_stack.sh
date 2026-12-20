@@ -35,7 +35,7 @@ cleanup() {
   local exit_code=$?
   trap - EXIT INT TERM
   echo ""
-  echo "Shutting down ClinicalTrial Navigator dev stack..."
+  echo "Shutting down VeriTrial dev stack..."
   if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" >/dev/null 2>&1; then
     kill "$FRONTEND_PID" >/dev/null 2>&1 || true
     wait "$FRONTEND_PID" 2>/dev/null || true
@@ -49,9 +49,14 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
-echo "Starting FastAPI backend on http://127.0.0.1:${BACKEND_PORT} ..."
+echo "Starting VeriTrial FastAPI backend on http://127.0.0.1:${BACKEND_PORT} (preload=${VERITRIAL_PRELOAD:-1}) ..."
 (
   cd "$ROOT_DIR"
+  export VERITRIAL_PRELOAD="${VERITRIAL_PRELOAD:-1}"
+  if [[ -d "$HOME/.cache/huggingface/hub" ]]; then
+    export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+    export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+  fi
   exec "$ROOT_DIR/.venv/bin/uvicorn" "$UVICORN_APP" --reload --host 127.0.0.1 --port "$BACKEND_PORT"
 ) &
 BACKEND_PID=$!
