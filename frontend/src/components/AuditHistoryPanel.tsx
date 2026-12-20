@@ -39,19 +39,28 @@ export const AuditHistoryPanel: React.FC<Props> = ({
 
           <div className="row-actions">
             {jsonReportUrl && (
-              <a href={jsonReportUrl} target="_blank" rel="noreferrer">
+              <button
+                type="button"
+                onClick={() => window.open(jsonReportUrl, "_blank", "noopener,noreferrer")}
+              >
                 Export JSON
-              </a>
+              </button>
             )}
             {csvReportUrl && (
-              <a href={csvReportUrl} target="_blank" rel="noreferrer">
+              <button
+                type="button"
+                onClick={() => window.open(csvReportUrl, "_blank", "noopener,noreferrer")}
+              >
                 Export CSV
-              </a>
+              </button>
             )}
             {pdfReportUrl && (
-              <a href={pdfReportUrl} target="_blank" rel="noreferrer">
+              <button
+                type="button"
+                onClick={() => window.open(pdfReportUrl, "_blank", "noopener,noreferrer")}
+              >
                 Export PDF
-              </a>
+              </button>
             )}
           </div>
 
