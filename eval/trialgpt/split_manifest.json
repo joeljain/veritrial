@@ -1,0 +1,11 @@
+{
+  "dataset": "ncbi/TrialGPT-Criterion-Annotations",
+  "patient_column": "patient_id",
+  "total_rows": 1015,
+  "total_patients": 53,
+  "dev_rows": 504,
+  "dev_patients": 26,
+  "test_rows": 511,
+  "test_patients": 27,
+  "patient_overlap": 0
+}

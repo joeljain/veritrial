@@ -525,6 +525,8 @@ def evaluate_criterion_rule(
     facts: ClinicalFacts,
     kind: str,
     criterion_text: str,
+    *,
+    use_abstention_guard: bool = True,
 ) -> RuleDecision | None:
     """Evaluate deterministic neurosymbolic rules for one trial criterion.
 
@@ -771,7 +773,7 @@ def evaluate_criterion_rule(
     if not compound:
         # 2a. Age criterion
         if re.search(r"\b(?:age[ds]?|years?\s*(?:of\s*age)?\s*(?:or\s*older)?)\b", low) and not re.search(
-            r"\b(?:malignanc|within\s+\d+\s+years|amenorrhea|survival|follow[-\s]?up|therapy|months)\b",
+            r"\b(?:malignanc|within\s+\d+\s+years|amenorrhea|survival|follow[-\s]?up|therapy|months|gestational|weeks?|resident|residing|living\s+in|study\s+area)\b",
             low,
         ):
             range_m = _CRIT_AGE_RANGE_RE.search(crit)
@@ -832,7 +834,7 @@ def evaluate_criterion_rule(
     # ------------------------------------------------------------------
     # 3. ABSTENTION LOCK FOR UNDOCUMENTED OPERATIONAL / COMPOUND CRITERIA
     # ------------------------------------------------------------------
-    if _UNDOCUMENTED_GUARD_RE.search(crit) or compound:
+    if use_abstention_guard and (_UNDOCUMENTED_GUARD_RE.search(crit) or compound):
         return RuleDecision(
             verdict="UNKNOWN",
             confidence=0.96,
