@@ -21,6 +21,7 @@ export interface CriterionVerdict {
   reason?: string;
   overridden_by?: string;
   override_note?: string;
+  decision_source?: string;
 }
 
 export interface TrialAssessment {

@@ -46,6 +46,7 @@ CRITERIA_FILE = Path("data/processed/criteria.parquet")
 INDEX_FILE = Path("data/processed/trial_embeddings.npy")
 FT_RERANKER_DIR = Path("models/reranker-bge-ft")
 ELIGIBILITY_CKPT = Path("models/eligibility_classifier.pt")
+ELIGIBILITY_V2_CKPT = Path("models/eligibility_classifier_v2.pt")
 LTR_MODEL_FILE = Path("models/ltr_lambdamart.txt")
 
 # Transparent clinical compatibility guardrail weights blended with neural/LTR ranking
@@ -136,6 +137,7 @@ def make_calibrated_criterion_evaluator(
     model: CriterionEntailmentNet | None = None
     temperature = 1.0
     labels = list(LABELS)
+    thresholds: dict[str, float] | None = None
     calibrated_loaded = False
 
     if ckpt_path.exists():
@@ -146,6 +148,9 @@ def make_calibrated_criterion_evaluator(
             model.eval()
             temperature = float(ckpt["temperature"])
             labels = list(ckpt.get("labels", LABELS))
+            raw_thr = ckpt.get("thresholds")
+            if isinstance(raw_thr, dict) and "MET" in raw_thr and "NOT_MET" in raw_thr:
+                thresholds = {"MET": float(raw_thr["MET"]), "NOT_MET": float(raw_thr["NOT_MET"])}
             calibrated_loaded = True
         except (OSError, RuntimeError, KeyError, ValueError):
             logger.warning("Failed to load eligibility checkpoint; using rule fallback", exc_info=True)
@@ -206,13 +211,37 @@ def make_calibrated_criterion_evaluator(
                 with torch.no_grad():
                     logits = model(torch.tensor(features, dtype=torch.float32)).numpy()
                 probs = softmax_np(logits, temperature=temperature)
-                preds = apply_abstention(probs, labels, threshold=threshold)
+                if thresholds is not None:
+                    idx_met = labels.index("MET")
+                    idx_nm = labels.index("NOT_MET")
+                    t_met = thresholds["MET"]
+                    t_nm = thresholds["NOT_MET"]
+                    preds = []
+                    for prob_row in probs:
+                        am = int(np.argmax(prob_row))
+                        if am == idx_met and float(prob_row[idx_met]) < t_met:
+                            preds.append("UNKNOWN")
+                        elif am == idx_nm and float(prob_row[idx_nm]) < t_nm:
+                            preds.append("UNKNOWN")
+                        else:
+                            preds.append(labels[am])
+                else:
+                    preds = apply_abstention(probs, labels, threshold=threshold)
 
                 for slot_idx, (cid, kind, text), pred, prob_row in zip(
                     neural_indices, sub_rows, preds, probs
                 ):
-                    conf = float(np.max(prob_row))
+                    top_idx = int(np.argmax(prob_row))
+                    top_lbl = labels[top_idx]
+                    conf = float(prob_row[top_idx])
                     safe_kind = kind if kind in ("inclusion", "exclusion", "unknown") else "unknown"
+                    if thresholds is not None and pred == "UNKNOWN" and top_lbl in thresholds:
+                        reason = (
+                            f"Abstained -> UNKNOWN (top={top_lbl} p={conf:.2f} < "
+                            f"{thresholds[top_lbl]:.2f}, T={temperature:.2f})"
+                        )
+                    else:
+                        reason = f"Calibrated {pred} (p={conf:.2f}, T={temperature:.2f})"
                     verdict_slots[slot_idx] = CriterionVerdict(
                         criterion_id=cid,
                         kind=safe_kind,  # type: ignore[arg-type]
@@ -220,7 +249,7 @@ def make_calibrated_criterion_evaluator(
                         evidence_quote=text,
                         confidence=float(conf),
                         decision_source="NLI_MODEL",
-                        reason=f"Calibrated {pred} (p={conf:.2f}, T={temperature:.2f})",
+                        reason=reason,
                     )
             else:
                 for slot_idx, (cid, kind, text) in zip(neural_indices, sub_rows):
@@ -253,10 +282,11 @@ class ClinicalTrialNavigator:
         criteria: pd.DataFrame,
         bm25: BM25Searcher,
         dense: DenseSearcher | None,
-        scorer: Scorer,
+        scorer: Scorer | None,
         criterion_eval: CriterionEvaluator,
         artifacts_loaded: dict[str, bool],
         ltr_model: Any | None = None,
+        ranking_mode: str = "cross_encoder",
     ) -> None:
         self.trials = trials.reset_index(drop=True)
         self.trial_lookup = self.trials.drop_duplicates("nct_id").set_index("nct_id")
@@ -278,8 +308,12 @@ class ClinicalTrialNavigator:
         self.scorer = scorer
         self.criterion_eval = criterion_eval
         self.ltr_model = ltr_model
+        self.ranking_mode = ranking_mode
         self.artifacts_loaded = dict(artifacts_loaded)
         self.artifacts_loaded.setdefault("ltr_lambdamart", ltr_model is not None)
+        self.artifacts_loaded.setdefault(
+            "cross_encoder_active", ranking_mode == "cross_encoder" and scorer is not None
+        )
 
     @classmethod
     def from_artifacts(
@@ -288,7 +322,7 @@ class ClinicalTrialNavigator:
         criteria_path: Path = CRITERIA_FILE,
         index_path: Path = INDEX_FILE,
         reranker_dir: Path = FT_RERANKER_DIR,
-        eligibility_ckpt: Path = ELIGIBILITY_CKPT,
+        eligibility_ckpt: Path | None = None,
         ltr_model_path: Path = LTR_MODEL_FILE,
     ) -> ClinicalTrialNavigator:
         """Load processed parquet tables, embeddings, and trained ML checkpoints."""
@@ -304,29 +338,45 @@ class ClinicalTrialNavigator:
             embeddings = load_embeddings(index_path, len(trials))
             dense = DenseSearcher(trials, embeddings, encoder)
 
-        reranker_model = str(reranker_dir) if reranker_dir.exists() else "BAAI/bge-reranker-base"
-        device = os.environ.get("VERITRIAL_DEVICE") or (
-            "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available() else "cpu"
+        env_mode = os.environ.get("VERITRIAL_RANKING_MODE", "").strip().lower()
+        use_ce = env_mode == "cross_encoder" or os.environ.get("VERITRIAL_USE_CROSS_ENCODER", "0") == "1"
+        ranking_mode = "cross_encoder" if use_ce else "hybrid_rrf"
+        use_ft_reranker = use_ce and os.environ.get("VERITRIAL_USE_FT_RERANKER", "0") == "1"
+        use_ltr = os.environ.get("VERITRIAL_USE_LTR", "0") == "1"
+        ft_active = use_ft_reranker and reranker_dir.exists()
+        device = os.environ.get("VERITRIAL_DEVICE", "cpu")
+
+        score_pairs: Scorer | None = None
+        if use_ce:
+            reranker_model = str(reranker_dir) if ft_active else "BAAI/bge-reranker-base"
+            try:
+                ce = CrossEncoder(
+                    reranker_model, device=device, max_length=MAX_LENGTH, local_files_only=True
+                )
+            except Exception:
+                ce = CrossEncoder(reranker_model, device=device, max_length=MAX_LENGTH)
+            ce.model.float()
+
+            def _score_pairs(pairs: list[tuple[str, str]]) -> list[float]:
+                preds = ce.predict(pairs, batch_size=8, show_progress_bar=False)
+                return [float(s) for s in preds]
+
+            score_pairs = _score_pairs
+
+        resolved_elig_ckpt = (
+            eligibility_ckpt
+            if eligibility_ckpt is not None
+            else (ELIGIBILITY_V2_CKPT if ELIGIBILITY_V2_CKPT.exists() else ELIGIBILITY_CKPT)
         )
-        try:
-            ce = CrossEncoder(
-                reranker_model, device=device, max_length=MAX_LENGTH, local_files_only=True
-            )
-        except Exception:
-            ce = CrossEncoder(reranker_model, device=device, max_length=MAX_LENGTH)
-        ce.model.float()
-
-        def score_pairs(pairs: list[tuple[str, str]]) -> list[float]:
-            preds = ce.predict(pairs, batch_size=16, show_progress_bar=False)
-            return [float(s) for s in preds]
-
-        crit_eval, cal_loaded = make_calibrated_criterion_evaluator(encoder, eligibility_ckpt)
-        ltr_model = _load_ltr_booster(ltr_model_path)
+        crit_eval, cal_loaded = make_calibrated_criterion_evaluator(encoder, resolved_elig_ckpt)
+        ltr_model = _load_ltr_booster(ltr_model_path) if use_ltr else None
         artifacts = {
             "dense_index": dense is not None,
-            "reranker_finetuned": reranker_dir.exists(),
+            "reranker_finetuned": ft_active,
+            "cross_encoder_active": use_ce,
             "ltr_lambdamart": ltr_model is not None,
             "eligibility_calibrated": cal_loaded,
+            "eligibility_v2": resolved_elig_ckpt.name == ELIGIBILITY_V2_CKPT.name,
             "lora_adapter": (DEFAULT_ADAPTER_DIR / "adapter_config.json").exists(),
         }
         return cls(
@@ -338,6 +388,7 @@ class ClinicalTrialNavigator:
             crit_eval,
             artifacts,
             ltr_model=ltr_model,
+            ranking_mode=ranking_mode,
         )
 
     def _score_and_explain_pool(
@@ -348,12 +399,17 @@ class ClinicalTrialNavigator:
         bm25_rr: dict[str, float],
         dense_rr: dict[str, float],
         hybrid_rr: dict[str, float],
-    ) -> list[tuple[str, float, float, dict[str, float]]]:
+    ) -> list[tuple[str, float, float | None, dict[str, float]]]:
         """Compute clinical-aware ranking scores and faithful per-trial feature attributions."""
         if not pool:
             return []
 
-        ce_scores = [float(s) for s in self.scorer([(query, self.texts[nct]) for nct in pool])]
+        use_ce_scores = self.ranking_mode == "cross_encoder" and self.scorer is not None
+        ce_scores: list[float | None] = (
+            [float(s) for s in self.scorer([(query, self.texts[nct]) for nct in pool])]
+            if use_ce_scores
+            else [None for _ in pool]
+        )
         feat_rows: list[dict[str, float]] = []
         compat_deltas: list[dict[str, float]] = []
 
@@ -376,7 +432,7 @@ class ClinicalTrialNavigator:
                 "bm25_rr": float(bm25_rr.get(nct_id, 0.0)),
                 "dense_rr": float(dense_rr.get(nct_id, 0.0)),
                 "hybrid_rr": float(hybrid_rr.get(nct_id, 0.0)),
-                "rerank_score": ce_score,
+                "rerank_score": float(ce_score) if ce_score is not None else 0.0,
                 **dom,
             }
             feat_rows.append(rec)
@@ -405,36 +461,48 @@ class ClinicalTrialNavigator:
                 ltr_scores = None
                 ltr_tree_shaps = None
 
-        scored: list[tuple[str, float, float, dict[str, float]]] = []
+        scored: list[tuple[str, float, float | None, dict[str, float]]] = []
         for i, nct_id in enumerate(pool):
             ce_score = ce_scores[i]
             clinical_adj = sum(compat_deltas[i].values())
-            if ltr_scores is not None and ltr_tree_shaps is not None:
-                # Blend normalized LightGBM LTR signal + CrossEncoder + clinical guardrail
+            clean_deltas = {
+                k: round(float(v), 4)
+                for k, v in compat_deltas[i].items()
+                if abs(float(v)) >= 1e-4
+            }
+            if ce_score is None:
+                base_rr = float(feat_rows[i]["hybrid_rr"])
+                if ltr_scores is not None and ltr_tree_shaps is not None:
+                    ltr_prob = float(1.0 / (1.0 + np.exp(-np.clip(ltr_scores[i], -20.0, 20.0))))
+                    base_part = 0.80 * base_rr
+                    ltr_part = 0.20 * ltr_prob
+                    final_score = base_part + ltr_part + clinical_adj
+                    combined_shap = {
+                        "hybrid_rr": round(base_part, 4),
+                        "ltr_prob_contrib": round(ltr_part, 4),
+                        **clean_deltas,
+                    }
+                else:
+                    final_score = base_rr + clinical_adj
+                    combined_shap = {"hybrid_rr": round(base_rr, 4), **clean_deltas}
+            elif ltr_scores is not None and ltr_tree_shaps is not None:
                 ltr_prob = float(1.0 / (1.0 + np.exp(-np.clip(ltr_scores[i], -20.0, 20.0))))
-                final_score = 0.80 * ce_score + 0.20 * ltr_prob + clinical_adj
-                combined_shap: dict[str, float] = {
-                    k: round(float(v), 4)
-                    for k, v in ltr_tree_shaps[i].items()
-                    if abs(float(v)) >= 1e-4
+                ce_part = 0.80 * ce_score
+                ltr_part = 0.20 * ltr_prob
+                final_score = ce_part + ltr_part + clinical_adj
+                combined_shap = {
+                    "rerank_score": round(ce_part, 4),
+                    "ltr_prob_contrib": round(ltr_part, 4),
+                    **clean_deltas,
                 }
-                for feat_k, delta_v in compat_deltas[i].items():
-                    combined_shap[feat_k] = round(combined_shap.get(feat_k, 0.0) + delta_v, 4)
-                combined_shap.setdefault("rerank_score", round(ce_score, 4))
             else:
                 final_score = ce_score + clinical_adj
-                combined_shap = {
-                    "rerank_score": round(ce_score, 4),
-                    "hybrid_rr": round(feat_rows[i]["hybrid_rr"], 4),
-                    **compat_deltas[i],
-                }
-            # Sort attributions by absolute impact descending for crisp SHAP drawer display
-            ordered_shap = dict(
-                sorted(combined_shap.items(), key=lambda kv: -abs(kv[1]))
-            )
+                combined_shap = {"rerank_score": round(ce_score, 4), **clean_deltas}
+
+            ordered_shap = dict(sorted(combined_shap.items(), key=lambda kv: -abs(kv[1])))
             scored.append((nct_id, final_score, ce_score, ordered_shap))
 
-        scored.sort(key=lambda item: (-item[1], -item[2]))
+        scored.sort(key=lambda item: (-item[1], -(item[2] if item[2] is not None else 0.0)))
         return scored
 
     def navigate(
@@ -506,7 +574,7 @@ class ClinicalTrialNavigator:
                     overall_status=str(row["status"] or "") if "status" in row.index else "",
                     conditions=str(row["conditions"] or ""),
                     rerank_score=round(score, 4),
-                    raw_rerank_score=round(raw_ce, 4),
+                    raw_rerank_score=round(raw_ce, 4) if raw_ce is not None else None,
                     shap_contributions=shap_map,
                     assessment=assessment,
                     unsupported_claim_rate=round(unsupported_rate, 4),

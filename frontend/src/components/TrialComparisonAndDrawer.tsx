@@ -121,7 +121,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
   return (
     <section className="panel">
       <div className="panel-header">
-        <h2>2. Trial Candidates, Side-by-Side Comparison & SHAP Inspector</h2>
+        <h2>2. Trial Candidates, Side-by-Side Comparison &amp; Evidence Inspector</h2>
         <select value={phaseFilter} onChange={(e) => setPhaseFilter(e.target.value)}>
           <option value="ALL">All Phases ({phaseCounts.ALL ?? 0})</option>
           {phaseSelectOptions.map((phase) => (
@@ -134,7 +134,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
 
       {busy ? (
         <p className="muted">
-          Retrieving &amp; auditing candidate trials (embeddings, eligibility verdicts, and SHAP)…
+          Retrieving &amp; auditing candidate trials (hybrid retrieval, eligibility verdicts, and score contributions)…
         </p>
       ) : filtered.length === 0 ? (
         <p className="muted">No candidate trials match the current filter.</p>
@@ -159,7 +159,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
                     {selectedIds.includes(t.nct_id) ? "Remove Compare" : "Compare"}
                   </button>
                   <button type="button" className="primary" onClick={() => setActiveTrial(t)}>
-                    Inspect Evidence & SHAP
+                    Inspect Evidence &amp; Score
                   </button>
                 </div>
               </div>
@@ -210,7 +210,7 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
         <div className="drawer">
           <div className="panel-header">
             <h3>
-              Evidence & SHAP Drawer — {activeTrial.nct_id}
+              Evidence &amp; Score Drawer — {activeTrial.nct_id}
             </h3>
             <button type="button" onClick={() => setActiveTrial(null)}>
               Close
@@ -260,6 +260,9 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
                 </strong>
                 {typeof v.confidence === "number" && (
                   <span className="muted"> (conf: {v.confidence.toFixed(2)})</span>
+                )}
+                {v.decision_source && (
+                  <span className="muted"> · {v.decision_source}</span>
                 )}
                 <div className="quote">Evidence: "{v.evidence_quote || "No span cited"}"</div>
                 {v.reason && <div className="muted">Reason: {v.reason}</div>}

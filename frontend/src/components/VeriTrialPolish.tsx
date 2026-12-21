@@ -56,7 +56,7 @@ export function ShapAttributionList({ features }: { features: ShapFeature[] }) {
       }}
     >
       <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", letterSpacing: "0.05em" }}>
-        SHAP FEATURE ATTRIBUTION
+        SCORE CONTRIBUTIONS (ADDITIVE)
       </div>
       {features.map((f) => {
         const pct = Math.min(100, (Math.abs(f.value) / maxAbs) * 100);
@@ -125,8 +125,8 @@ export function PhiRedactedPreview({ jsonText }: { jsonText: string }) {
           color: "#cbd5e1",
         }}
       >
-        <span>EXPORT PREVIEW · PHI-REDACTED</span>
-        <span style={{ color: "#34d399" }}>SAFE TO EXPORT</span>
+        <span>EXPORT PREVIEW · SAFE HARBOR-ORIENTED</span>
+        <span style={{ color: "#34d399" }}>REGEX-REDACTED · REVIEW</span>
       </div>
       <pre
         style={{

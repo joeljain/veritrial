@@ -55,7 +55,11 @@ _SUPPORTIVE_CARE_RE = re.compile(
     re.IGNORECASE,
 )
 _NEG_PREFIX_RE = re.compile(
-    r"\b(?:no|not|without|denies|denied|negative\s+for|absence\s+of|absent|ruled\s+out|free\s+of|no\s+evidence\s+of)\b",
+    r"\b(?:no(?!\s+(?:more|fewer|less)\s+than\b)|not|never|without|denies|denied|negative\s+for|absence\s+of|absent|ruled\s+out|free\s+of|no\s+evidence\s+of)\b",
+    re.IGNORECASE,
+)
+_MARKER_CLAUSE_RE = re.compile(
+    r"[.!?\n;,]+|\b(?:but|however|except|although)\b",
     re.IGNORECASE,
 )
 _CLAUSE_BREAK_RE = re.compile(r"[.!?\n;]+|\b(?:but|however|except|although)\b", re.IGNORECASE)
@@ -81,14 +85,23 @@ def _patient_negates_brain_mets(query: str) -> bool:
 
 
 def extract_markers(text: str) -> dict[str, set[str]]:
-    """Extract biomarker polarity sets from text (e.g. HER2+ -> {'her2': {'pos'}})."""
-    norm = normalize(text or "")
+    """Extract non-negated biomarker polarity sets from text (e.g. HER2+ -> {'her2': {'pos'}})."""
     markers: dict[str, set[str]] = {}
-    for marker, sign in POLARITY_RE.findall(norm):
-        markers.setdefault(marker, set()).add(sign)
-    if re.search(r"\btnbc\b", norm):
-        for marker in ("her2", "er", "pr"):
-            markers.setdefault(marker, set()).add("neg")
+    for clause in _MARKER_CLAUSE_RE.split(text or ""):
+        norm_clause = normalize(clause)
+        if not norm_clause:
+            continue
+        for m in POLARITY_RE.finditer(norm_clause):
+            prefix = norm_clause[max(0, m.start() - 60) : m.start()]
+            if _NEG_PREFIX_RE.search(prefix):
+                continue
+            markers.setdefault(m.group(1), set()).add(m.group(2))
+        for tm in re.finditer(r"\btnbc\b", norm_clause):
+            prefix = norm_clause[max(0, tm.start() - 60) : tm.start()]
+            if _NEG_PREFIX_RE.search(prefix):
+                continue
+            for marker in ("her2", "er", "pr"):
+                markers.setdefault(marker, set()).add("neg")
     return markers
 
 

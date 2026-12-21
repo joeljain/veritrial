@@ -1,0 +1,551 @@
+{
+  "evaluated_at_utc": "2026-12-21T07:51:50.774932+00:00",
+  "split": "test_LOCKED",
+  "rows_before_null_filter": 511,
+  "dropped_missing_rows": 0,
+  "null_counts": {
+    "note": 0,
+    "criterion_type": 0,
+    "criterion_text": 0,
+    "expert_eligibility": 0,
+    "gpt4_eligibility": 0
+  },
+  "rows": 511,
+  "patients": 27,
+  "patient_overlap_with_dev": 0,
+  "bootstrap_resamples": 2000,
+  "gold_distribution": {
+    "NOT_MET": 258,
+    "UNKNOWN": 165,
+    "MET": 88
+  },
+  "v2_config": {
+    "temperature": 1.0,
+    "t_met": 0.85,
+    "t_nm": 0.4,
+    "use_abstention_guard": false
+  },
+  "latency_ms": {
+    "model_load_once_ms": 6197.7,
+    "shared_encode_total_ms": 5001.5,
+    "v0_5_nli_total_ms": 5011.2,
+    "v0_5_ns_total_ms": 5060.8,
+    "v2_nli_total_ms": 5004.0,
+    "v2_ns_total_ms": 5026.8,
+    "v2_ns_ms_per_criterion": 9.84,
+    "v2_ns_ms_per_patient": 186.2
+  },
+  "gpt4_approx_tokens_per_criterion": {
+    "mean_input_tokens_est": 180.0,
+    "mean_output_tokens_est": 44.9,
+    "note": "Character-count heuristic (chars/4) from TrialGPT note+criterion_text and gpt4_explanation; API latency/dollar pricing not executed locally."
+  },
+  "calibration_raw_probs": {
+    "v0_5_nli": {
+      "ece_10bin": 0.6306,
+      "brier": 1.2672
+    },
+    "v2_nli": {
+      "ece_10bin": 0.2297,
+      "brier": 0.4942
+    }
+  },
+  "results_all_rows": {
+    "v0_5_nli_only": {
+      "n": 511,
+      "accuracy": 0.3464,
+      "macro_f1": 0.2446,
+      "per_class_f1": {
+        "NOT_MET": 0.0,
+        "UNKNOWN": 0.4985,
+        "MET": 0.2353
+      },
+      "false_met_rate": 0.0047,
+      "selective_coverage": 0.0274,
+      "selective_accuracy": 0.8571,
+      "inclusion_accuracy": 0.5514,
+      "exclusion_accuracy": 0.2301,
+      "ci_95": {
+        "macro_f1": [
+          0.2008,
+          0.2881
+        ],
+        "accuracy": [
+          0.286,
+          0.4091
+        ],
+        "false_met_rate": [
+          0.0,
+          0.0126
+        ],
+        "selective_coverage": [
+          0.0141,
+          0.0433
+        ],
+        "selective_accuracy": [
+          0.6842,
+          1.0
+        ]
+      }
+    },
+    "v0_5_neurosymbolic_baseline": {
+      "n": 511,
+      "accuracy": 0.3444,
+      "macro_f1": 0.2611,
+      "per_class_f1": {
+        "NOT_MET": 0.0076,
+        "UNKNOWN": 0.49,
+        "MET": 0.2857
+      },
+      "false_met_rate": 0.0047,
+      "selective_coverage": 0.045,
+      "selective_accuracy": 0.6957,
+      "inclusion_accuracy": 0.5676,
+      "exclusion_accuracy": 0.2178,
+      "ci_95": {
+        "macro_f1": [
+          0.2202,
+          0.3013
+        ],
+        "accuracy": [
+          0.2876,
+          0.4032
+        ],
+        "false_met_rate": [
+          0.0,
+          0.0126
+        ],
+        "selective_coverage": [
+          0.0277,
+          0.0653
+        ],
+        "selective_accuracy": [
+          0.5554,
+          0.8401
+        ]
+      }
+    },
+    "v2_nli_only": {
+      "n": 511,
+      "accuracy": 0.6908,
+      "macro_f1": 0.6581,
+      "per_class_f1": {
+        "NOT_MET": 0.791,
+        "UNKNOWN": 0.5657,
+        "MET": 0.6176
+      },
+      "false_met_rate": 0.0142,
+      "selective_coverage": 0.638,
+      "selective_accuracy": 0.7791,
+      "inclusion_accuracy": 0.6649,
+      "exclusion_accuracy": 0.7055,
+      "ci_95": {
+        "macro_f1": [
+          0.6131,
+          0.7
+        ],
+        "accuracy": [
+          0.6425,
+          0.7328
+        ],
+        "false_met_rate": [
+          0.0,
+          0.0334
+        ],
+        "selective_coverage": [
+          0.5824,
+          0.6902
+        ],
+        "selective_accuracy": [
+          0.7191,
+          0.8391
+        ]
+      }
+    },
+    "v2_hard_rules_plus_nli": {
+      "n": 511,
+      "accuracy": 0.6869,
+      "macro_f1": 0.6564,
+      "per_class_f1": {
+        "NOT_MET": 0.7866,
+        "UNKNOWN": 0.5549,
+        "MET": 0.6277
+      },
+      "false_met_rate": 0.0142,
+      "selective_coverage": 0.6458,
+      "selective_accuracy": 0.7727,
+      "inclusion_accuracy": 0.6703,
+      "exclusion_accuracy": 0.6963,
+      "ci_95": {
+        "macro_f1": [
+          0.6145,
+          0.6949
+        ],
+        "accuracy": [
+          0.6413,
+          0.7283
+        ],
+        "false_met_rate": [
+          0.0,
+          0.0334
+        ],
+        "selective_coverage": [
+          0.5908,
+          0.6975
+        ],
+        "selective_accuracy": [
+          0.7143,
+          0.8329
+        ]
+      }
+    },
+    "gpt4_reference": {
+      "n": 511,
+      "accuracy": 0.8806,
+      "macro_f1": 0.8875,
+      "per_class_f1": {
+        "NOT_MET": 0.8957,
+        "UNKNOWN": 0.8384,
+        "MET": 0.9286
+      },
+      "false_met_rate": 0.0047,
+      "selective_coverage": 0.6086,
+      "selective_accuracy": 0.955,
+      "inclusion_accuracy": 0.9081,
+      "exclusion_accuracy": 0.865,
+      "ci_95": {
+        "macro_f1": [
+          0.8334,
+          0.9322
+        ],
+        "accuracy": [
+          0.8216,
+          0.9296
+        ],
+        "false_met_rate": [
+          0.0,
+          0.0121
+        ],
+        "selective_coverage": [
+          0.5327,
+          0.6778
+        ],
+        "selective_accuracy": [
+          0.9196,
+          0.9816
+        ]
+      }
+    }
+  },
+  "results_excl_not_applicable": {
+    "n": 478,
+    "v0_5_nli_only": {
+      "n": 478,
+      "accuracy": 0.3013,
+      "macro_f1": 0.2261,
+      "per_class_f1": {
+        "NOT_MET": 0.0,
+        "UNKNOWN": 0.443,
+        "MET": 0.2353
+      },
+      "false_met_rate": 0.0051,
+      "selective_coverage": 0.0293,
+      "selective_accuracy": 0.8571,
+      "inclusion_accuracy": 0.5363,
+      "exclusion_accuracy": 0.1605
+    },
+    "v0_5_neurosymbolic_baseline": {
+      "n": 478,
+      "accuracy": 0.3096,
+      "macro_f1": 0.2465,
+      "per_class_f1": {
+        "NOT_MET": 0.0077,
+        "UNKNOWN": 0.4459,
+        "MET": 0.2857
+      },
+      "false_met_rate": 0.0051,
+      "selective_coverage": 0.0377,
+      "selective_accuracy": 0.8889,
+      "inclusion_accuracy": 0.5531,
+      "exclusion_accuracy": 0.1639
+    },
+    "v2_nli_only": {
+      "n": 478,
+      "accuracy": 0.7092,
+      "macro_f1": 0.6663,
+      "per_class_f1": {
+        "NOT_MET": 0.8201,
+        "UNKNOWN": 0.5611,
+        "MET": 0.6176
+      },
+      "false_met_rate": 0.0154,
+      "selective_coverage": 0.6423,
+      "selective_accuracy": 0.8274,
+      "inclusion_accuracy": 0.6536,
+      "exclusion_accuracy": 0.7425
+    },
+    "v2_hard_rules_plus_nli": {
+      "n": 478,
+      "accuracy": 0.7134,
+      "macro_f1": 0.6724,
+      "per_class_f1": {
+        "NOT_MET": 0.8217,
+        "UNKNOWN": 0.5677,
+        "MET": 0.6277
+      },
+      "false_met_rate": 0.0154,
+      "selective_coverage": 0.6423,
+      "selective_accuracy": 0.8306,
+      "inclusion_accuracy": 0.6592,
+      "exclusion_accuracy": 0.7458
+    },
+    "gpt4_reference": {
+      "n": 478,
+      "accuracy": 0.8745,
+      "macro_f1": 0.8776,
+      "per_class_f1": {
+        "NOT_MET": 0.8975,
+        "UNKNOWN": 0.8067,
+        "MET": 0.9286
+      },
+      "false_met_rate": 0.0051,
+      "selective_coverage": 0.6485,
+      "selective_accuracy": 0.9581,
+      "inclusion_accuracy": 0.905,
+      "exclusion_accuracy": 0.8562
+    }
+  },
+  "paired_patient_cluster_deltas": {
+    "v2_hard_rules_plus_nli_minus_v0_5_neurosymbolic_baseline": {
+      "macro_f1": {
+        "delta": 0.3953,
+        "ci_95": [
+          0.359,
+          0.4326
+        ],
+        "p_gt_0": 1.0
+      },
+      "accuracy": {
+        "delta": 0.3425,
+        "ci_95": [
+          0.276,
+          0.411
+        ],
+        "p_gt_0": 1.0
+      },
+      "false_met_rate": {
+        "delta": 0.0095,
+        "ci_95": [
+          -0.0077,
+          0.03
+        ],
+        "p_gt_0": 0.766
+      },
+      "selective_coverage": {
+        "delta": 0.6008,
+        "ci_95": [
+          0.5441,
+          0.6584
+        ],
+        "p_gt_0": 1.0
+      }
+    },
+    "v2_hard_rules_plus_nli_minus_v2_nli_only": {
+      "macro_f1": {
+        "delta": -0.0017,
+        "ci_95": [
+          -0.0137,
+          0.0105
+        ],
+        "p_gt_0": 0.3735
+      },
+      "accuracy": {
+        "delta": -0.0039,
+        "ci_95": [
+          -0.015,
+          0.0066
+        ],
+        "p_gt_0": 0.1855
+      },
+      "false_met_rate": {
+        "delta": 0.0,
+        "ci_95": [
+          0.0,
+          0.0
+        ],
+        "p_gt_0": 0.0
+      },
+      "selective_coverage": {
+        "delta": 0.0078,
+        "ci_95": [
+          -0.003,
+          0.0192
+        ],
+        "p_gt_0": 0.9025
+      }
+    },
+    "v2_nli_only_minus_v0_5_nli_only": {
+      "macro_f1": {
+        "delta": 0.4135,
+        "ci_95": [
+          0.3727,
+          0.4539
+        ],
+        "p_gt_0": 1.0
+      },
+      "accuracy": {
+        "delta": 0.3444,
+        "ci_95": [
+          0.2714,
+          0.4179
+        ],
+        "p_gt_0": 1.0
+      },
+      "false_met_rate": {
+        "delta": 0.0095,
+        "ci_95": [
+          -0.0077,
+          0.03
+        ],
+        "p_gt_0": 0.766
+      },
+      "selective_coverage": {
+        "delta": 0.6106,
+        "ci_95": [
+          0.5547,
+          0.6654
+        ],
+        "p_gt_0": 1.0
+      }
+    },
+    "gpt4_reference_minus_v2_hard_rules_plus_nli": {
+      "macro_f1": {
+        "delta": 0.2311,
+        "ci_95": [
+          0.1698,
+          0.285
+        ],
+        "p_gt_0": 1.0
+      },
+      "accuracy": {
+        "delta": 0.1937,
+        "ci_95": [
+          0.1293,
+          0.251
+        ],
+        "p_gt_0": 1.0
+      },
+      "false_met_rate": {
+        "delta": -0.0095,
+        "ci_95": [
+          -0.0308,
+          0.0078
+        ],
+        "p_gt_0": 0.1545
+      },
+      "selective_coverage": {
+        "delta": -0.0372,
+        "ci_95": [
+          -0.1216,
+          0.045
+        ],
+        "p_gt_0": 0.2
+      }
+    }
+  },
+  "rule_coverage": {
+    "v0_5_guard_on": 0.1487,
+    "v2_guard_off": 0.0391,
+    "v2_non_unknown_rule_accuracy_counts": {
+      "correct": 9,
+      "wrong": 5
+    }
+  },
+  "confusion_matrices": {
+    "v0_5_nli_only": {
+      "NOT_MET": {
+        "NOT_MET": 0,
+        "UNKNOWN": 256,
+        "MET": 2
+      },
+      "UNKNOWN": {
+        "NOT_MET": 0,
+        "UNKNOWN": 165,
+        "MET": 0
+      },
+      "MET": {
+        "NOT_MET": 0,
+        "UNKNOWN": 76,
+        "MET": 12
+      }
+    },
+    "v0_5_neurosymbolic_baseline": {
+      "NOT_MET": {
+        "NOT_MET": 1,
+        "UNKNOWN": 255,
+        "MET": 2
+      },
+      "UNKNOWN": {
+        "NOT_MET": 5,
+        "UNKNOWN": 160,
+        "MET": 0
+      },
+      "MET": {
+        "NOT_MET": 0,
+        "UNKNOWN": 73,
+        "MET": 15
+      }
+    },
+    "v2_nli_only": {
+      "NOT_MET": {
+        "NOT_MET": 212,
+        "UNKNOWN": 45,
+        "MET": 1
+      },
+      "UNKNOWN": {
+        "NOT_MET": 61,
+        "UNKNOWN": 99,
+        "MET": 5
+      },
+      "MET": {
+        "NOT_MET": 5,
+        "UNKNOWN": 41,
+        "MET": 42
+      }
+    },
+    "v2_hard_rules_plus_nli": {
+      "NOT_MET": {
+        "NOT_MET": 212,
+        "UNKNOWN": 45,
+        "MET": 1
+      },
+      "UNKNOWN": {
+        "NOT_MET": 64,
+        "UNKNOWN": 96,
+        "MET": 5
+      },
+      "MET": {
+        "NOT_MET": 5,
+        "UNKNOWN": 40,
+        "MET": 43
+      }
+    },
+    "gpt4_reference": {
+      "NOT_MET": {
+        "NOT_MET": 219,
+        "UNKNOWN": 38,
+        "MET": 1
+      },
+      "UNKNOWN": {
+        "NOT_MET": 11,
+        "UNKNOWN": 153,
+        "MET": 1
+      },
+      "MET": {
+        "NOT_MET": 1,
+        "UNKNOWN": 9,
+        "MET": 78
+      }
+    }
+  }
+}

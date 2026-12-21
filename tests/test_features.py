@@ -95,3 +95,15 @@ def test_detects_derived_hr_her2_low_early_stage_brain_and_supportive_conflicts(
     )
     assert brain_trial["marker_matches"] >= 1.0
     assert brain_trial["brain_met_conflict"] == 1.0
+
+def test_extract_markers_skips_negated_polarity() -> None:
+    from src.ranking.features import extract_markers
+    text = (
+        "All prior biopsies showed HER2 IHC 0 and never previously HER2-positive (IHC 3+ or ISH+). "
+        "No prior trastuzumab, ER-positive disease allowed. "
+        "No more than 2 prior lines and PR-negative status."
+    )
+    markers = extract_markers(text)
+    assert "her2" not in markers
+    assert markers.get("er") == {"pos"}
+    assert markers.get("pr") == {"neg"}
