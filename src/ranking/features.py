@@ -36,7 +36,8 @@ _METASTATIC_RE = re.compile(
     re.IGNORECASE,
 )
 _BRAIN_MET_RE = re.compile(
-    r"\b(?:brain|cns|central\s+nervous\s+system|intracranial|leptomeningeal)\s+metastas(?:is|es|tic)?\b",
+    r"\b(?:(?:brain|cns|central\s+nervous\s+system|intracranial|leptomeningeal)\s+metastas(?:is|es|tic)?|"
+    r"leptomeningeal\s+(?:disease|carcinomatosis|involvement))\b",
     re.IGNORECASE,
 )
 _BRAIN_MET_REQ_RE = re.compile(

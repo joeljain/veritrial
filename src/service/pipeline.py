@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -304,12 +305,15 @@ class ClinicalTrialNavigator:
             dense = DenseSearcher(trials, embeddings, encoder)
 
         reranker_model = str(reranker_dir) if reranker_dir.exists() else "BAAI/bge-reranker-base"
+        device = os.environ.get("VERITRIAL_DEVICE") or (
+            "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available() else "cpu"
+        )
         try:
             ce = CrossEncoder(
-                reranker_model, device="cpu", max_length=MAX_LENGTH, local_files_only=True
+                reranker_model, device=device, max_length=MAX_LENGTH, local_files_only=True
             )
         except Exception:
-            ce = CrossEncoder(reranker_model, device="cpu", max_length=MAX_LENGTH)
+            ce = CrossEncoder(reranker_model, device=device, max_length=MAX_LENGTH)
         ce.model.float()
 
         def score_pairs(pairs: list[tuple[str, str]]) -> list[float]:
@@ -475,7 +479,8 @@ class ClinicalTrialNavigator:
             candidates = fused
         t_retrieve = time.perf_counter()
 
-        pool = candidates[:50]
+        rerank_pool = max(top_k, int(os.environ.get("VERITRIAL_RERANK_POOL", "24")))
+        pool = candidates[:rerank_pool]
         ranked_pool = self._score_and_explain_pool(
             query, pool, bm25_scores, bm25_rr, dense_rr, hybrid_rr
         )
