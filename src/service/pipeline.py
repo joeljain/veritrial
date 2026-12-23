@@ -47,6 +47,7 @@ INDEX_FILE = Path("data/processed/trial_embeddings.npy")
 FT_RERANKER_DIR = Path("models/reranker-bge-ft")
 ELIGIBILITY_CKPT = Path("models/eligibility_classifier.pt")
 ELIGIBILITY_V2_CKPT = Path("models/eligibility_classifier_v2.pt")
+ELIGIBILITY_V2_1_CKPT = Path("models/eligibility_classifier_v2_1.pt")
 LTR_MODEL_FILE = Path("models/ltr_lambdamart.txt")
 
 # Transparent clinical compatibility guardrail weights blended with neural/LTR ranking
@@ -241,7 +242,8 @@ def make_calibrated_criterion_evaluator(
                             f"{thresholds[top_lbl]:.2f}, T={temperature:.2f})"
                         )
                     else:
-                        reason = f"Calibrated {pred} (p={conf:.2f}, T={temperature:.2f})"
+                        cal_tag = "Calibrated" if abs(temperature - 1.0) > 1e-6 else "Uncalibrated"
+                        reason = f"{cal_tag} {pred} (p={conf:.2f}, T={temperature:.2f})"
                     verdict_slots[slot_idx] = CriterionVerdict(
                         criterion_id=cid,
                         kind=safe_kind,  # type: ignore[arg-type]
@@ -363,11 +365,20 @@ class ClinicalTrialNavigator:
 
             score_pairs = _score_pairs
 
-        resolved_elig_ckpt = (
-            eligibility_ckpt
-            if eligibility_ckpt is not None
-            else (ELIGIBILITY_V2_CKPT if ELIGIBILITY_V2_CKPT.exists() else ELIGIBILITY_CKPT)
-        )
+        if eligibility_ckpt is not None:
+            resolved_elig_ckpt = eligibility_ckpt
+        else:
+            elig_ver = os.environ.get("VERITRIAL_ELIGIBILITY_VERSION", "v2_1").strip().lower()
+            if elig_ver in ("v0_5", "v0.5", "v1"):
+                resolved_elig_ckpt = ELIGIBILITY_CKPT
+            elif elig_ver == "v2":
+                resolved_elig_ckpt = ELIGIBILITY_V2_CKPT if ELIGIBILITY_V2_CKPT.exists() else ELIGIBILITY_CKPT
+            elif ELIGIBILITY_V2_1_CKPT.exists():
+                resolved_elig_ckpt = ELIGIBILITY_V2_1_CKPT
+            elif ELIGIBILITY_V2_CKPT.exists():
+                resolved_elig_ckpt = ELIGIBILITY_V2_CKPT
+            else:
+                resolved_elig_ckpt = ELIGIBILITY_CKPT
         crit_eval, cal_loaded = make_calibrated_criterion_evaluator(encoder, resolved_elig_ckpt)
         ltr_model = _load_ltr_booster(ltr_model_path) if use_ltr else None
         artifacts = {
@@ -376,7 +387,8 @@ class ClinicalTrialNavigator:
             "cross_encoder_active": use_ce,
             "ltr_lambdamart": ltr_model is not None,
             "eligibility_calibrated": cal_loaded,
-            "eligibility_v2": resolved_elig_ckpt.name == ELIGIBILITY_V2_CKPT.name,
+            "eligibility_v2": resolved_elig_ckpt.name in (ELIGIBILITY_V2_CKPT.name, ELIGIBILITY_V2_1_CKPT.name),
+            "eligibility_v2_1": resolved_elig_ckpt.name == ELIGIBILITY_V2_1_CKPT.name,
             "lora_adapter": (DEFAULT_ADAPTER_DIR / "adapter_config.json").exists(),
         }
         return cls(
