@@ -6,9 +6,15 @@ import json
 import sqlite3
 from pathlib import Path
 
+from src.service.security import redact_phi
+
+
+def _redact_if_str(value: object) -> object:
+    return redact_phi(value) if isinstance(value, str) else value
+
 
 def export_override_dataset(db_path: Path, out_jsonl: Path) -> int:
-    """Write JSONL active-learning records from criterion_overrides; return row count."""
+    """Write PHI-redacted JSONL active-learning records from criterion_overrides; return row count."""
     if not db_path.exists():
         out_jsonl.parent.mkdir(parents=True, exist_ok=True)
         out_jsonl.write_text("", encoding="utf-8")
@@ -69,12 +75,12 @@ def export_override_dataset(db_path: Path, out_jsonl: Path) -> int:
             "audit_id": row["audit_id"],
             "nct_id": row["nct_id"],
             "criterion_id": row["criterion_id"],
-            "query_text": row["query_text"],
-            "evidence_quote": quote,
+            "query_text": _redact_if_str(row["query_text"]),
+            "evidence_quote": redact_phi(quote),
             "model_verdict": model_verdict,
             "reviewed_verdict": row["reviewed_verdict"],
-            "overridden_by": row["overridden_by"],
-            "override_note": row["override_note"],
+            "overridden_by": _redact_if_str(row["overridden_by"]),
+            "override_note": _redact_if_str(row["override_note"]),
             "overridden_at": row["overridden_at"],
         }
         records.append(json.dumps(sample))

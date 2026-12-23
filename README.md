@@ -8,6 +8,23 @@ Heavyweight ranking stages that failed to justify their latency or regressed out
 
 ## Architecture & Active Defaults
 
+```mermaid
+flowchart TD
+    A["Patient Note / Clinical Docs"] --> B["Intake & Marker Parser<br/>(document_intake.py, extract_markers)"]
+    B --> C["Hybrid Retrieval (Default)<br/>SQLite FTS5 BM25 + bge-small-en-v1.5"]
+    C --> D["Reciprocal Rank Fusion (k=60)<br/>+ Additive Compatibility Guardrails"]
+    D --> E["Neurosymbolic Eligibility Audit"]
+    E --> E1["Layer 1: Deterministic Clinical Rules<br/>(use_abstention_guard=True)"]
+    E1 -->|Unresolved| E2["Layer 2: CriterionEntailmentNet v2<br/>(T=1.00; MET >= 0.85, NOT_MET >= 0.40)"]
+    E1 -->|Rule verdict| F["Evidence-Verified Audit Verdict<br/>(MET / NOT_MET / UNKNOWN)"]
+    E2 --> F
+    F --> G["React + TypeScript Workbench<br/>& Clinician Overrides (SQLite)"]
+    G --> H["PHI-Redacted Export<br/>(JSON / CSV / PDF)"]
+```
+
+See [`MODEL_CARD.md`](MODEL_CARD.md) for architecture details, data caveats, and post-hoc calibration findings.
+
+
 1. **Frontend:** React + TypeScript workbench (intake, profile extraction, trial ranking, additive score drawer, clinician overrides, exports).
 2. **Backend (`src.service.api:app`):** FastAPI service handling multi-file intake, deduplication, and deterministic profile parsing.
 3. **Retrieval & Guardrails:** BM25 + `bge-small-en-v1.5` Hybrid RRF (`k=60`) plus additive clinical-compatibility adjustments.
@@ -34,6 +51,9 @@ Patient-grouped split with **0 patient overlap**: dev (`n=503`, `26` patients) a
 
 * **Paired patient-cluster bootstrap deltas:** `v2` hard rules + NLI beat `v0.5` baseline by **`+0.3953` Macro-F1** (`95% CI [0.359, 0.4326]`, `p(>0)=1.0`); GPT-4 led `v2` by **`+0.2311`** (`95% CI [0.1698, 0.285]`). Hard rules vs. `v2` NLI-only was `-0.0017` (`95% CI [-0.0137, 0.0105]`) on general-medicine notes (`3.91%` rule fire rate).
 * **Calibration (raw probabilities):** 10-bin ECE dropped `0.6306 -> 0.2297`; Brier dropped `1.2672 -> 0.4942`.
+* **Post-hoc calibration audit (`v1.1`, `v2_nli_only`):** In-sample dev temperature scaling (`T=0.3970`) failed (test ECE worsened `0.2297 -> 0.2806`, False-`MET` `6 -> 10`). Leak-free 5-fold patient-grouped OOF scaling on dev (`T_oof=2.5082`) cut post-hoc test **10-bin ECE `0.2297 -> 0.0462`** (`95% CI [-0.1886, -0.1318]`), **NLL `1.0825 -> 0.7211`**, and **Brier `0.4942 -> 0.4144`**, with `False-MET` `0/423`—but lowered Macro-F1 (`0.6581 -> 0.5536`) under old `T=1.00`-tuned thresholds (`0.85/0.40`). Runtime remains frozen at `T=1.00` until thresholds are re-tuned on OOF dev; see [`MODEL_CARD.md`](MODEL_CARD.md).
+
+![TrialGPT v2 Reliability Diagram and Risk-Coverage Curve](docs/assets/trialgpt_v2_oof_calibration_and_risk.png)
 * **Cost/latency frontier:** Local `v2` neurosymbolic ran at **`9.84 ms/criterion`** (`186.2 ms/patient`), vs. ~`180.0` input + `44.9` output estimated tokens/criterion for GPT-4 (`chars/4` heuristic; live API pricing/latency not executed).
 * **Why `use_abstention_guard=True` stays ON for oncology:** Disabling the blanket guard raised general-medicine TrialGPT dev Macro-F1 (`0.6080 -> 0.6697` on all `503` rows), but on the oncology golden note it caused `v2` to dismiss two unmentioned live-attenuated vaccine exclusions as `NOT_MET` (`p=0.88`, `p=0.94`). Oncology production keeps `use_abstention_guard=True` to preserve abstention on unverified operational/FFPE/vaccine criteria.
 
