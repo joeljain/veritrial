@@ -39,6 +39,17 @@ from src.retrieval.filters import eligible_mask, filter_ranking
 from src.retrieval.fusion import reciprocal_rank_fusion
 from src.retrieval.rerank import MAX_LENGTH, Scorer, trial_text
 
+
+def _is_boilerplate_criterion(text: str) -> bool:
+    cleaned = " ".join(str(text or "").split()).strip()
+    if not cleaned.endswith(":"):
+        return False
+    try:
+        from src.ingest.clean_trials import _BOILERPLATE_LEADIN
+        return bool(_BOILERPLATE_LEADIN.match(cleaned))
+    except Exception:
+        return False
+
 logger = logging.getLogger(__name__)
 
 TRIALS_FILE = Path("data/processed/trials.parquet")
@@ -170,7 +181,7 @@ def make_calibrated_criterion_evaluator(
                 str(r.text or "").strip(),
             )
             for idx, r in enumerate(criteria_rows.itertuples(index=False))
-            if str(r.text or "").strip()
+            if str(r.text or "").strip() and not _is_boilerplate_criterion(str(r.text or ""))
         ]
         if not rows:
             return TrialAssessment(nct_id=nct_id, status="POSSIBLE", verdicts=[]), 0.0

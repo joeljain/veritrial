@@ -1,4 +1,16 @@
 
+
+const SCORE_FEATURE_LABELS: Record<string, string> = {
+  hybrid_rr: "Hybrid Retrieval Rank",
+  first_line_conflict: "Prior-Line Therapy Mismatch",
+  marker_matches: "Biomarker Alignment",
+  setting_match: "Disease Setting Match",
+};
+
+function formatContributionLabel(key: string): string {
+  return SCORE_FEATURE_LABELS[key] ?? key.replaceAll("_", " ");
+}
+
 export type Verdict = "MET" | "NOT_MET" | "UNKNOWN";
 
 export interface ShapFeature {
@@ -63,7 +75,7 @@ export function ShapAttributionList({ features }: { features: ShapFeature[] }) {
         const pos = f.value >= 0;
         return (
           <div
-            key={f.name}
+            key={formatContributionLabel(String(f.name))}
             style={{
               display: "grid",
               gridTemplateColumns: "180px 1fr 64px",
@@ -72,9 +84,12 @@ export function ShapAttributionList({ features }: { features: ShapFeature[] }) {
               fontSize: 12,
             }}
           >
-            <code style={{ color: "#334155", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {f.name}
-            </code>
+            <span
+                title={f.name}
+                style={{ color: "#334155", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {formatContributionLabel(f.name)}
+              </span>
             <div style={{ height: 8, borderRadius: 999, background: "#e2e8f0", overflow: "hidden" }}>
               <div
                 style={{
