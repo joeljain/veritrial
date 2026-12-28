@@ -1,16 +1,16 @@
 {
   "benchmark_id": "oncology_blind_v1",
   "seed": 42,
-  "total_pairs": 180,
-  "unique_patients": 12,
-  "unique_ncts": 45,
+  "total_pairs": 100,
+  "unique_patients": 10,
+  "unique_ncts": 36,
   "kind_counts": {
-    "inclusion": 96,
-    "exclusion": 84
+    "inclusion": 50,
+    "exclusion": 50
   },
   "excluded_ncts_checked": 719,
   "overlap_with_excluded_ncts": 0,
-  "blind_unlabeled_csv_sha256": "6ee09c0e6e79c42d70bae04c808b0720ee1a4eac344931aa0a0fa6b83a064b63",
+  "blind_unlabeled_csv_sha256": "267fa965ea23aa57381fe3b0415bb4fda5956d4a7444520019c5697ec3eadaeb",
   "per_patient": [
     {
       "patient_id": "onc_p01",
@@ -21,140 +21,116 @@
         "NCT07259226",
         "NCT07502963"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p02",
       "cohort": "HR+/HER2-low mBC (1L)",
       "ncts": [
-        "NCT04553770",
-        "NCT06178159",
-        "NCT07608848",
-        "NCT07669610"
+        "NCT06633380",
+        "NCT07023861",
+        "NCT07235176",
+        "NCT07597993"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p03",
       "cohort": "Metastatic TNBC (BRCA1+, 2L)",
       "ncts": [
-        "NCT05285332",
-        "NCT05544240",
-        "NCT06649331",
-        "NCT07510802"
+        "NCT05573893",
+        "NCT06377852",
+        "NCT06678048",
+        "NCT07413939"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p04",
       "cohort": "Early-Stage TNBC (Stage II, Neoadjuvant)",
       "ncts": [
-        "NCT06762496",
-        "NCT07191717",
-        "NCT07423117",
-        "NCT07441512"
+        "NCT05795101",
+        "NCT06318507",
+        "NCT06763328",
+        "NCT06995118"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p05",
       "cohort": "HER2+ mBC with Active Brain Mets",
       "ncts": [
-        "NCT05867251",
-        "NCT06176261",
-        "NCT06645808",
-        "NCT07939763"
+        "NCT02732171",
+        "NCT05774678",
+        "NCT07563595",
+        "NCT07618923"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p06",
       "cohort": "ER+/HER2- mBC post-CDK4/6i (ESR1-mut)",
       "ncts": [
-        "NCT05512364",
-        "NCT06825949",
-        "NCT07387445",
-        "NCT07763587"
+        "NCT04842812",
+        "NCT07070765",
+        "NCT07095023",
+        "NCT07495358"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p07",
       "cohort": "Elderly Breast Cancer with CHF & CKD",
       "ncts": [
-        "NCT06105684",
-        "NCT06781996",
-        "NCT07383818",
-        "NCT07533526"
+        "NCT06195709",
+        "NCT06259929",
+        "NCT07668362",
+        "NCT07797218"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p08",
       "cohort": "Male HR+/HER2- Metastatic Breast Cancer",
       "ncts": [
-        "NCT04895709",
-        "NCT06671691",
-        "NCT07471776",
-        "NCT07529496"
+        "NCT05505812",
+        "NCT06819215",
+        "NCT07389408",
+        "NCT07763756"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p09",
       "cohort": "Early HR+ Breast Cancer on Adjuvant AI",
       "ncts": [
-        "NCT06172478",
-        "NCT06905561",
-        "NCT06916637",
-        "NCT07292571"
+        "NCT06516289",
+        "NCT06925984",
+        "NCT07358806",
+        "NCT07776951"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     },
     {
       "patient_id": "onc_p10",
       "cohort": "HER2+ Adjuvant Breast Cancer (Borderline LVEF)",
       "ncts": [
-        "NCT07263451",
-        "NCT07406165",
-        "NCT07407517",
-        "NCT07847398"
+        "NCT06309290",
+        "NCT07025785",
+        "NCT07101159",
+        "NCT07575750"
       ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
-    },
-    {
-      "patient_id": "onc_p11",
-      "cohort": "Metastatic EGFR+ NSCLC (Solid Tumor Basket)",
-      "ncts": [
-        "NCT04585750",
-        "NCT06183736",
-        "NCT06618287",
-        "NCT06974604"
-      ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
-    },
-    {
-      "patient_id": "onc_p12",
-      "cohort": "Metastatic KRAS-mut CRC (Solid Tumor Basket)",
-      "ncts": [
-        "NCT05035745",
-        "NCT05372640",
-        "NCT07623369",
-        "NCT07748377"
-      ],
-      "inclusion_count": 8,
-      "exclusion_count": 7
+      "inclusion_count": 5,
+      "exclusion_count": 5
     }
   ]
 }

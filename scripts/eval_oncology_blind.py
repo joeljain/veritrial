@@ -19,7 +19,7 @@ from src.eligibility.rule_engine import evaluate_criterion_rule, extract_clinica
 from src.models.calibration import apply_abstention, softmax_np
 from src.models.train_eligibility import LABELS, CriterionEntailmentNet, pair_interaction_features
 from src.retrieval.dense import make_encoder
-from src.service.pipeline import ELIGIBILITY_CKPT, ELIGIBILITY_V2_1_CKPT, ELIGIBILITY_V2_CKPT
+from src.service.pipeline import ELIGIBILITY_CKPT, ELIGIBILITY_V2_1_CKPT, ELIGIBILITY_V2_CKPT, _encode_batch
 
 OUT_RESULTS = Path("eval/benchmarks/oncology_blind_v1_results.json")
 VALID_LABELS = set(LABELS)
@@ -48,10 +48,10 @@ def encode_oncology_pairs(df: pd.DataFrame, encoder: Any) -> np.ndarray:
 
     # Encode unique patient notes once for speed and exact determinism
     unique_notes = list(dict.fromkeys(notes))
-    note_vecs = np.asarray(encoder.encode(unique_notes), dtype=np.float32)
+    note_vecs = np.asarray(_encode_batch(encoder, unique_notes), dtype=np.float32)
     note_map = {txt: note_vecs[i] for i, txt in enumerate(unique_notes)}
     u = np.stack([note_map[t] for t in notes], axis=0)
-    v = np.asarray(encoder.encode(crits), dtype=np.float32)
+    v = np.asarray(_encode_batch(encoder, crits), dtype=np.float32)
     extra = np.stack(
         [pair_interaction_features(n, k, c) for n, k, c in zip(notes, kinds, crits)],
         axis=0,
@@ -375,7 +375,7 @@ def main() -> None:
     parser.add_argument(
         "--annotator-type",
         required=True,
-        choices=["independent_clinician", "dual_reviewed", "author_blind"],
+        choices=["independent_clinician", "dual_reviewed", "author_blind", "ai_assisted_blind"],
         help="Disclose who performed blind labeling.",
     )
     parser.add_argument("--n-bootstrap", type=int, default=2000)
