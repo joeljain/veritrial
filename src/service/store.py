@@ -253,6 +253,8 @@ class CaseAuditStore:
                             for v in assessment.get("verdicts", []):
                                 if isinstance(v, dict) and v.get("criterion_id") == ov["criterion_id"]:
                                     v["verdict"] = ov["verdict"]
+                                    v["source"] = "CLINICIAN_OVERRIDE"
+                                    v["reason"] = "Override by " + str(ov["overridden_by"]) + ": " + str(ov["override_note"])
                                     v["overridden_by"] = ov["overridden_by"]
                                     v["override_note"] = ov["override_note"]
             elif isinstance(latest_audit.get("assessments"), list):
@@ -262,6 +264,8 @@ class CaseAuditStore:
                             for v in item.get("verdicts", []):
                                 if isinstance(v, dict) and v.get("criterion_id") == ov["criterion_id"]:
                                     v["verdict"] = ov["verdict"]
+                                    v["source"] = "CLINICIAN_OVERRIDE"
+                                    v["reason"] = "Override by " + str(ov["overridden_by"]) + ": " + str(ov["override_note"])
                                     v["overridden_by"] = ov["overridden_by"]
                                     v["override_note"] = ov["override_note"]
 

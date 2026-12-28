@@ -109,6 +109,14 @@ def parse_age(value: str | None) -> float | None:
     return int(match.group(1)) / PER_YEAR[match.group(2).lower()]
 
 
+_BOILERPLATE_LEADIN = re.compile(
+    r"^(?:participants|subjects|patients|all\s+patients)\s+(?:must|should|are\s+required\s+to)\s+"
+    r"(?:meet|satisfy|fulfill)\s+(?:all|each)(?:\s+of)?\s+the\s+following\b.*:$|"
+    r"^(?:the\s+)?following\s+(?:inclusion|exclusion)\s+criteria\b.*:$",
+    re.IGNORECASE,
+)
+
+
 def split_criteria(text: str | None) -> list[dict]:
     """Split eligibility text into sanitized records with inclusion/exclusion polarity."""
     if not text:
@@ -131,6 +139,13 @@ def split_criteria(text: str | None) -> list[dict]:
                 rows.append(current)
             else:
                 current = None
+        elif _BOILERPLATE_LEADIN.match(line):
+            low = line.lower()
+            if "inclusion" in low and "exclusion" not in low:
+                kind = "inclusion"
+            elif "exclusion" in low and "inclusion" not in low:
+                kind = "exclusion"
+            current = None
         elif BULLET.match(line):
             item_text = BULLET.sub("", line).strip()
             if not item_text:

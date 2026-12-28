@@ -144,14 +144,14 @@ export const TrialComparisonAndDrawer: React.FC<Props> = ({
             const title = t.title ?? t.brief_title ?? t.nct_id;
             const verdicts = t.assessment?.verdicts ?? [];
             const metCount = verdicts.filter((x) => x.verdict === "MET").length;
+            const notMetCount = verdicts.filter((x) => x.verdict === "NOT_MET").length;
             const unkCount = verdicts.filter((x) => x.verdict === "UNKNOWN").length;
             return (
               <div key={t.nct_id} className="trial-card">
                 <div>
                   <strong>{t.nct_id}</strong> — {title}
                   <div className="muted">
-                    Phase: {formatPhaseLabel(t)} · Status: {t.overall_status ?? t.assessment?.status ?? "N/A"} <span aria-hidden="true">|</span> Score: {typeof t.rerank_score === "number" ? t.rerank_score.toFixed(4) : (typeof t.score === "number" ? t.score.toFixed(3) : "-")} · MET: {metCount} ·
-                    UNKNOWN: {unkCount}
+                    Phase: {formatPhaseLabel(t)} · Status: {t.overall_status ?? t.assessment?.status ?? "N/A"} <span aria-hidden="true">|</span> Score: {typeof t.rerank_score === "number" ? t.rerank_score.toFixed(4) : (typeof t.score === "number" ? t.score.toFixed(3) : "-")} · MET: {metCount} · NOT_MET: {notMetCount} · UNKNOWN: {unkCount}
                   </div>
                 </div>
                 <div className="row-actions">

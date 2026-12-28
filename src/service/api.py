@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -61,7 +62,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="VeriTrial · ClinicalTrial Navigator API",
-    version="0.5.0",
+    version="1.2.1",
     description=(
         "Hybrid clinical trial retrieval, clinical-aware LTR/SHAP reranking, "
         "and neurosymbolic calibrated eligibility auditing."
@@ -79,6 +80,8 @@ app.add_middleware(
 
 _NAVIGATOR: ClinicalTrialNavigator | None = None
 _STORE: CaseAuditStore | None = None
+_NAVIGATOR_LOCK = threading.Lock()
+_STORE_LOCK = threading.Lock()
 
 _FILES_DEFAULT: list[UploadFile] = File(default=[])
 _NOTE_DEFAULT: str | None = Form(default=None)
@@ -89,17 +92,21 @@ _FORMAT_DEFAULT: Literal["json", "csv", "pdf"] = Query(default="json")
 def get_navigator() -> ClinicalTrialNavigator:
     global _NAVIGATOR
     if _NAVIGATOR is None:
-        _NAVIGATOR = ClinicalTrialNavigator.from_artifacts()
+        with _NAVIGATOR_LOCK:
+            if _NAVIGATOR is None:
+                _NAVIGATOR = ClinicalTrialNavigator.from_artifacts()
     return _NAVIGATOR
 
 
 def get_store() -> CaseAuditStore:
     global _STORE
     if _STORE is None:
-        db_override = os.environ.get("CTN_DB_PATH")
-        _STORE = CaseAuditStore(
-            Path(db_override) if db_override else Path("data/clinicaltrial_navigator.sqlite")
-        )
+        with _STORE_LOCK:
+            if _STORE is None:
+                db_override = os.environ.get("CTN_DB_PATH")
+                _STORE = CaseAuditStore(
+                    Path(db_override) if db_override else Path("data/clinicaltrial_navigator.sqlite")
+                )
     return _STORE
 
 

@@ -53,6 +53,14 @@ export const IntakeAndProfilePanel: React.FC<Props> = ({
   busy,
 }) => {
   const { contradictions, missing } = computeProfileAlerts(profile);
+  const hasIntakeActivity =
+    mergedPreview.trim().length > 0 ||
+    warnings.length > 0 ||
+    profile.age !== null ||
+    Boolean(profile.sex) ||
+    Boolean(profile.diagnosis) ||
+    profile.ecog !== null ||
+    Object.keys(profile.biomarkers).length > 0;
 
   return (
     <section className="panel">
@@ -110,7 +118,7 @@ export const IntakeAndProfilePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {missing.length > 0 && (
+      {hasIntakeActivity && missing.length > 0 && (
         <div className="alert info">
           <strong>Missing Fields (UNKNOWN stays UNKNOWN unless verified):</strong>
           <span> {missing.join(" · ")}</span>

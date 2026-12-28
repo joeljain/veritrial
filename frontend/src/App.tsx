@@ -161,6 +161,7 @@ export const App: React.FC = () => {
                       ? {
                           ...v,
                           verdict: params.verdict,
+                          source: "CLINICIAN_OVERRIDE",
                           reason: `Override by ${params.overridden_by}: ${params.override_note}`,
                         }
                       : v,
